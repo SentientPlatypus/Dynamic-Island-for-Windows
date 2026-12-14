@@ -2,11 +2,11 @@
 // @id              dynamic-island-for-windows-gcal
 // @name            Dynamic Island for Windows (Google Calendar)
 // @description     A living, breathing pill overlay inspired by iPhone's Dynamic Island, with Google Calendar events from a private iCal link. Reacts to media, downloads, clipboard, battery, and more.
-// @version         1.4.0-gcal.2
+// @version         1.4.0-gcal.3
 // @author          Himanshu
 // @github          https://github.com/SentientPlatypus
 // @include         windhawk.exe
-// @compilerOptions -lole32 -loleaut32 -lshcore -ld2d1 -ldwrite -ldwmapi -lgdi32 -luser32 -lshell32 -lruntimeobject -lwindowscodecs -lsetupapi -lwinhttp -lpdh -lwinmm
+// @compilerOptions -lole32 -loleaut32 -lshcore -ld2d1 -ldwrite -ldwmapi -lgdi32 -luser32 -lshell32 -lruntimeobject -lwindowscodecs -lsetupapi -lwinhttp -lpdh -lwinmm -ld3d11 -ldxgi
 // @license         MIT
 // ==/WindhawkMod==
 
@@ -47,7 +47,7 @@ The Dynamic Island intelligently expands to display context-aware dashboards. Yo
 - **High-Res Clipboard & Notifications:** Instantly see what you copied or your latest Windows notifications, featuring crisp, high-fidelity 64px app icons extracted directly from system executables.
 - **360Hz+ Dynamic Fluid Animations:** Ultra-smooth resizing and splitting with native support for high refresh rate monitors (up to 360Hz/500Hz+) and zero idle CPU drain.
 - **Eight Curated Themes:** Obsidian, Graphite, Slate, Nord, Evergreen, Espresso, Plum and a light Porcelain, all switchable from the right-click menu's Theme submenu — or dial in your exact hex colors.
-- **Liquid Glass:** The island is a translucent pane: a cool tint over real backdrop blur, a soft specular rim where light catches the edge, a diffuse shadow underneath, and continuous (squircle) corners. Inner cards stay fill-only so a grid of them does not turn into a mesh of outlines.
+- **Liquid Glass:** The island is a refractive frosted pane. Its outline is a signed-distance field (a rounded rect or a capsule, melted together with a smooth union when two pills sit close), the desktop behind it is mip-blurred and bent along the edge with a thin chromatic fringe, and a bright rim catches the curve. Expand, collapse, and the cover morph are retargetable springs. Turn Depth shading off for a flat fill. If the desktop cannot be captured, Windows acrylic stays as the frost under the same rim.
 - **Real Blur & Acrylic Backdrop:** Frosted acrylic is the default material, so the desktop shows through the glass. Plain blur is available too. Requires Windows' **Transparency effects** to be turned on (see Usage & Settings below). On builds that cannot composite a backdrop, the same lighting is drawn as layered gradients.
 - **Translucent Backgrounds:** Hex colors accept an alpha channel (`#RRGGBBAA`), so you can make the island see-through while keeping text and icons perfectly crisp.
 - **Your Language:** The island's own labels follow your Windows display language across 12 languages, or you can pick one explicitly.
@@ -117,7 +117,7 @@ The secret address is a private link: anyone who has it can read that calendar, 
 
 ### Credits
 - **[Himanshu (devcode90) @GitHub](https://github.com/devcode90)**: Original author of Dynamic Island for Windows.
-- **[Geneustace Wicaksono (SentientPlatypus) @GitHub](https://github.com/SentientPlatypus)**: Google Calendar fork. Events from a private iCal address on the calendar tab, and an upcoming-event heads-up on the collapsed island. Liquid Glass restyle of the island: frosted acrylic by default, a specular rim and inner shadow, continuous corners, and an iOS-like expand spring.
+- **[Geneustace Wicaksono (SentientPlatypus) @GitHub](https://github.com/SentientPlatypus)**: Google Calendar fork. Events from a private iCal address on the calendar tab, and an upcoming-event heads-up on the collapsed island. Liquid Glass: SDF pills with a smooth union, a desktop mip-blur that refracts and fringes at the rim, and retargetable springs for expand, collapse, and content morphs.
 - **[Sarthak Singh (sarthakaksh) @GitHub](https://github.com/sarthakaksh)**: Major feature overhaul including smoothing animations, right-click focus timer, strip mode, lyrics for songs, song recognition (Shazam) , quick lookup, Cross-Source Media Switching, hover clock, robust media controls, zero-CPU instant hide shortcut, Bluetooth battery integration, image clipboard thumbnails, and full-screen autohide fixes.
 - **[ciizerr @GitHub](https://github.com/ciizerr)**: Improved the UI by refining layout alignment, fixing dashboard scaling, and enhancing calendar and weather module integration.
 - **[ChrisSch-dev @GitHub](https://github.com/ChrisSch-dev)**: Added album title support, word wrapping for weather descriptions, sleep resume fixes, and various performance/movement stability improvements.
@@ -263,7 +263,7 @@ We love community contributions! To ensure high-quality updates, please follow t
       - '500': 500 FPS (Maximum / Uncapped)
   - AnimationStyle: default
     $name: Animation bounciness / style
-    $description: Control the spring physics. Default is an iOS-like spring — a little life while the island expands, then a smooth settle on the way back down. Content inside the glass fades and scales slightly whenever the pill changes what it is showing.
+    $description: Control the spring physics. The island stores velocity and can be re-aimed mid-flight. Default is critically-ish damped — a little life while it expands, then a smooth settle. Smooth is critically damped. Content inside the glass fades and scales on the same kind of spring whenever the pill changes what it is showing.
     $options:
       - smooth: Smooth (No bounciness / Critically damped)
       - default: Default (iOS spring)
@@ -308,7 +308,7 @@ We love community contributions! To ensure high-quality updates, please follow t
     $description: 0 to 100. Controls how dark the background tint behind the island is.
   - BackdropMaterial: acrylic
     $name: Backdrop material (real Windows blur)
-    $description: Paints genuine Windows blur or acrylic behind the island so your desktop and windows show through the glass, using the same effect the system uses for its own surfaces. Acrylic (the default) adds Windows' frosted grain and a cool tint of your background colour. Requires Windows 10 1803 or newer, and Windows' Transparency effects must be turned ON (Settings > Personalization > Colors > Transparency effects, or on Windows 11 also Settings > Accessibility > Visual effects). If it is off, or Battery saver is on, the island keeps the glass highlights and falls back to a layered tint with no live blur. When this is on, use Backdrop fill opacity below to control how much of the blur comes through.
+    $description: With Depth shading on, the island captures the desktop under the pill, builds a mip blur, and refracts it through the glass. Acrylic (the default) is also the fallback frost when that capture is unavailable (Windows older than 10 2004, another app already duplicating the display, or capture blocked). Acrylic adds Windows' frosted grain. Requires Windows 10 1803 or newer for the fallback, and Windows' Transparency effects must be turned ON (Settings > Personalization > Colors > Transparency effects, or on Windows 11 also Settings > Accessibility > Visual effects). If it is off, or Battery saver is on, the island keeps the rim and falls back to a layered tint with no live blur. Backdrop fill opacity is how strongly the theme tint mixes over the blur.
     $options:
       - none: Off (layered glass, no live blur)
       - blur: Blur
@@ -321,7 +321,7 @@ We love community contributions! To ensure high-quality updates, please follow t
     $description: 0 to 100. How strongly your background colour tints the backdrop. The tint is cooled slightly so the pane stays a neutral glass. Acrylic uses the full strength; Blur uses a lighter wash of the same colour so the desktop stays readable.
   - MaterialDepth: true
     $name: Depth shading
-    $description: Liquid Glass depth — a cool translucent body, specular rim light along the top and edges, a soft inner shadow, and the accent wash. Turn off for a flat fill with no highlight.
+    $description: Liquid Glass (the default). The pill is a refractive frosted pane — mip-blurred desktop, edge bend, chromatic fringe, and a bright rim — and nearby pills melt together. Turn off for a flat fill with no highlight. Needs a Backdrop material for the live refraction; otherwise the rim is drawn on the layered fill.
   - DropShadow: true
     $name: Soft drop shadow
     $description: Casts a soft diffuse shadow beneath the island so the glass floats above the desktop. The shadow is drawn outside the pane, including when a blur backdrop is on.
@@ -664,6 +664,9 @@ We love community contributions! To ensure high-quality updates, please follow t
 #include <devpropdef.h>
 #include <dbt.h>
 #include <d2d1.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <d3dcompiler.h>
 #include <dwrite.h>
 #include <wincodec.h>
 #include <shcore.h>
@@ -2282,6 +2285,255 @@ inline std::vector<Pt> BuildOutline(float left, float top, float right, float bo
 }  // namespace GlassShape
 // DI_GLASS_SHAPE_END
 
+// DI_LIQUID_GLASS_BEGIN
+// Signed-distance glass and a retargetable spring. No Win32 types: the mod
+// compiles this inline and tests/liquid_glass_test.cpp extracts this region.
+// The HLSL in LiquidGlassRenderer repeats these formulas; keep them in step.
+namespace LiquidGlass {
+
+constexpr int kShapeRound = 0;
+constexpr int kShapeCapsule = 1;
+constexpr int kShapeNotch = 2;
+constexpr int kMaxShapes = 4;
+// Pixels of backdrop the shader may read past the pill. Dirty rects grow by this
+// so a refracted edge is not clipped, and the capture ROI is at least this wide.
+constexpr int kSampleMarginPx = 64;
+constexpr float kSminBase = 22.0f;
+
+struct Sdf {
+    float d = 0.0f;
+    float gx = 0.0f;
+    float gy = 0.0f;
+};
+
+struct Shape {
+    float left = 0.0f;
+    float top = 0.0f;
+    float right = 0.0f;
+    float bottom = 0.0f;
+    float radius = 0.0f;
+    int kind = kShapeRound;
+    bool enabled = false;
+};
+
+struct PxRect {
+    int left = 0;
+    int top = 0;
+    int right = 0;
+    int bottom = 0;
+};
+
+struct SampleOffset {
+    float rx = 0.0f, ry = 0.0f;
+    float gx = 0.0f, gy = 0.0f;
+    float bx = 0.0f, by = 0.0f;
+};
+
+inline float CriticalDamping(float stiffness, float ratio) {
+    return 2.0f * std::sqrt(std::max(stiffness, 0.0f)) * ratio;
+}
+
+// Semi-implicit Euler. Changing `target` between steps does not touch value or
+// velocity, so a spring can be re-aimed mid-flight without a pop.
+inline void StepSemiImplicitSpring(float& value, float& velocity, float target, float totalDt,
+                                   float stiffness, float damping) {
+    if (!(totalDt > 0.0f)) {
+        return;
+    }
+    const float kFixedDt = 0.0005f;
+    int guard = 0;
+    while (totalDt > 0.0f && guard++ < 400) {
+        const float dt = std::min(totalDt, kFixedDt);
+        const float displacement = value - target;
+        const float acceleration = -stiffness * displacement - damping * velocity;
+        velocity += acceleration * dt;
+        value += velocity * dt;
+        totalDt -= dt;
+    }
+    if (std::fabs(value - target) < 0.01f && std::fabs(velocity) < 0.01f) {
+        value = target;
+        velocity = 0.0f;
+    }
+}
+
+// Lens profile: full bend on the boundary, none deep inside the pane.
+inline float EdgeLens(float distance, float amount, float thickness) {
+    if (!(thickness > 1.0e-4f) || !(amount > 0.0f)) {
+        return 0.0f;
+    }
+    const float t = std::clamp(-distance / thickness, 0.0f, 1.0f);
+    const float bell = std::sqrt(std::max(0.0f, (2.0f - t) * t));
+    return amount * (1.0f - std::clamp(bell, 0.0f, 1.0f));
+}
+
+// R, G, B sample offsets along the outward normal. G sits on the lens bend;
+// R and B step a little further and a little nearer (chromatic fringe).
+inline SampleOffset ChromaticOffsets(float gx, float gy, float lensPx, float chromaPx) {
+    SampleOffset o;
+    o.gx = gx * lensPx;
+    o.gy = gy * lensPx;
+    o.rx = gx * (lensPx + chromaPx);
+    o.ry = gy * (lensPx + chromaPx);
+    o.bx = gx * (lensPx - chromaPx);
+    o.by = gy * (lensPx - chromaPx);
+    return o;
+}
+
+inline PxRect ExpandDirty(PxRect r, int margin, int maxW, int maxH) {
+    r.left = std::max(0, r.left - margin);
+    r.top = std::max(0, r.top - margin);
+    r.right = std::min(maxW, r.right + margin);
+    r.bottom = std::min(maxH, r.bottom + margin);
+    if (r.right < r.left) r.right = r.left;
+    if (r.bottom < r.top) r.bottom = r.top;
+    return r;
+}
+
+inline Sdf SdRoundBox(float px, float py, float hx, float hy, float r) {
+    hx = std::max(hx, 0.0f);
+    hy = std::max(hy, 0.0f);
+    r = std::clamp(r, 0.0f, std::min(hx, hy));
+    const float qx = std::fabs(px) - hx + r;
+    const float qy = std::fabs(py) - hy + r;
+    const float ox = std::max(qx, 0.0f);
+    const float oy = std::max(qy, 0.0f);
+    const float len = std::sqrt(ox * ox + oy * oy);
+    Sdf s;
+    s.d = std::min(std::max(qx, qy), 0.0f) + len - r;
+    if (len > 1.0e-5f) {
+        s.gx = ox / len;
+        s.gy = oy / len;
+    } else if (qx > qy) {
+        s.gx = 1.0f;
+        s.gy = 0.0f;
+    } else {
+        s.gx = 0.0f;
+        s.gy = 1.0f;
+    }
+    if (px < 0.0f) s.gx = -s.gx;
+    if (py < 0.0f) s.gy = -s.gy;
+    return s;
+}
+
+// Stadium. The segment runs along the long axis, so a collapsed pill is a capsule
+// and a square is a circle.
+inline Sdf SdCapsule(float px, float py, float hx, float hy) {
+    hx = std::max(hx, 0.0f);
+    hy = std::max(hy, 0.0f);
+    const float rad = std::min(hx, hy);
+    const float ax = std::max(0.0f, hx - rad);
+    const float ay = std::max(0.0f, hy - rad);
+    const float cx = std::clamp(px, -ax, ax);
+    const float cy = std::clamp(py, -ay, ay);
+    const float dx = px - cx;
+    const float dy = py - cy;
+    const float len = std::sqrt(dx * dx + dy * dy);
+    Sdf s;
+    s.d = len - rad;
+    if (len > 1.0e-5f) {
+        s.gx = dx / len;
+        s.gy = dy / len;
+    } else {
+        s.gx = 1.0f;
+        s.gy = 0.0f;
+    }
+    return s;
+}
+
+// Rounded rect whose top is a hard cut, so a notch hangs flush with the screen edge
+// while the lower corners stay round.
+inline Sdf SdNotch(float px, float py, float hx, float hy, float r) {
+    r = std::max(r, 0.0f);
+    Sdf box = SdRoundBox(px, py + r, hx, hy + r, r);
+    const float sdTop = -py - hy;
+    if (sdTop > box.d) {
+        box.d = sdTop;
+        box.gx = 0.0f;
+        box.gy = -1.0f;
+    }
+    return box;
+}
+
+// Polynomial smooth-min (Quilez). The blend region bulges outward of the hard union
+// and the gradients are mixed with the same weight, so the rim stays continuous.
+inline Sdf SMinPoly(Sdf a, Sdf b, float k) {
+    if (!(k > 1.0e-3f)) {
+        return a.d <= b.d ? a : b;
+    }
+    const float h = std::clamp(0.5f + 0.5f * (b.d - a.d) / k, 0.0f, 1.0f);
+    Sdf o;
+    o.d = (b.d + (a.d - b.d) * h) - k * h * (1.0f - h);
+    o.gx = b.gx + (a.gx - b.gx) * h;
+    o.gy = b.gy + (a.gy - b.gy) * h;
+    return o;
+}
+
+inline Sdf EvalShape(const Shape& s, float x, float y) {
+    const float cx = (s.left + s.right) * 0.5f;
+    const float cy = (s.top + s.bottom) * 0.5f;
+    const float hx = std::max(0.0f, (s.right - s.left) * 0.5f);
+    const float hy = std::max(0.0f, (s.bottom - s.top) * 0.5f);
+    const float px = x - cx;
+    const float py = y - cy;
+    if (s.kind == kShapeNotch) return SdNotch(px, py, hx, hy, s.radius);
+    if (s.kind == kShapeCapsule) return SdCapsule(px, py, hx, hy);
+    return SdRoundBox(px, py, hx, hy, s.radius);
+}
+
+inline Sdf SceneSdf(const Shape* shapes, int count, float x, float y, float k) {
+    Sdf acc;
+    acc.d = 1.0e6f;
+    acc.gx = 0.0f;
+    acc.gy = -1.0f;
+    bool any = false;
+    const int n = std::min(count, kMaxShapes);
+    for (int i = 0; i < n; ++i) {
+        if (!shapes[i].enabled) continue;
+        const Sdf s = EvalShape(shapes[i], x, y);
+        if (!any) {
+            acc = s;
+            any = true;
+        } else {
+            acc = SMinPoly(acc, s, k);
+        }
+    }
+    const float len = std::sqrt(acc.gx * acc.gx + acc.gy * acc.gy);
+    if (len > 1.0e-4f) {
+        acc.gx /= len;
+        acc.gy /= len;
+    } else {
+        acc.gx = 0.0f;
+        acc.gy = -1.0f;
+    }
+    return acc;
+}
+
+// A pill whose radius already fills the short side is a capsule. A notch keeps
+// the flat top. Anything else is a rounded rect.
+inline Shape MakeShape(float left, float top, float right, float bottom, float radius, bool notch) {
+    Shape s;
+    s.left = left;
+    s.top = top;
+    s.right = right;
+    s.bottom = bottom;
+    const float w = std::max(0.0f, right - left);
+    const float h = std::max(0.0f, bottom - top);
+    const float shorter = std::min(w, h);
+    s.radius = std::clamp(radius, 0.0f, shorter * 0.5f);
+    if (notch) {
+        s.kind = kShapeNotch;
+    } else if (s.radius >= shorter * 0.5f - 0.75f) {
+        s.kind = kShapeCapsule;
+    } else {
+        s.kind = kShapeRound;
+    }
+    s.enabled = w > 1.0f && h > 1.0f;
+    return s;
+}
+
+}  // namespace LiquidGlass
+// DI_LIQUID_GLASS_END
+
 namespace {
 
 constexpr wchar_t kWindowClass[] = L"Windhawk.DynamicIslandForWindows";
@@ -3357,20 +3609,9 @@ struct SpringValue {
     }
 
     void Step(float totalDt, float stiffness, float damping) {
-        const float kFixedDt = 0.0005f;
-        while (totalDt > 0.0f) {
-            float dt = std::min(totalDt, kFixedDt);
-            const float displacement = value - target;
-            const float acceleration = -stiffness * displacement - damping * velocity;
-            velocity += acceleration * dt;
-            value += velocity * dt;
-            totalDt -= dt;
-        }
-
-        if (std::fabs(value - target) < 0.01f && std::fabs(velocity) < 0.01f) {
-            value = target;
-            velocity = 0.0f;
-        }
+        // Same integrator as the glass morph springs: velocity is kept, so a new
+        // target mid-flight does not snap the value.
+        LiquidGlass::StepSemiImplicitSpring(value, velocity, target, totalDt, stiffness, damping);
     }
 };
 
@@ -5576,6 +5817,12 @@ HWND CreateBackdropWindow(HWND owner) {
     HWND hwnd = CreateWindowExW(exStyle, kClassName, L"", WS_POPUP, 0, 0, 16, 16, nullptr, nullptr,
                                 inst, nullptr);
     if (!hwnd) return nullptr;
+    // Keep the frost window out of desktop capture so a refractive sample does not
+    // see the previous frame's acrylic and feed back into itself.
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+    SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
     DisableTransitions(hwnd);
     return hwnd;
 }
@@ -5817,6 +6064,17 @@ void Sync(HWND island, POINT origin, const D2D1_RECT_F* rects, const float* radi
     }
 }
 
+void ExcludeFromCapture() {
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+    for (int i = 0; i < kMaxPills; ++i) {
+        if (g_slots[i].hwnd) {
+            SetWindowDisplayAffinity(g_slots[i].hwnd, WDA_EXCLUDEFROMCAPTURE);
+        }
+    }
+}
+
 }  // namespace DwmBackdrop
 
 // The backdrop picks up a material or tint change on the next frame; turning it
@@ -5827,6 +6085,868 @@ void ApplyBackdropMaterial(HWND) {
     }
     g_layoutDirty = true;
 }
+
+
+// ── Liquid Glass renderer ────────────────────────────────────────────────────
+// Backdrop: IDXGIOutputDuplication of the monitor under the island, with
+// WDA_EXCLUDEFROMCAPTURE on the island and its acrylic helper so the capture
+// is the desktop *behind* the overlay (no feedback). The ROI is copied with
+// CopySubresourceRegion (the desktop texture is not an SRV), then halved with
+// a 4-tap filter into a mip chain. A pixel shader evaluates
+// the same SDF as LiquidGlass::SceneSdf (rounded rect, capsule, notch, polynomial
+// smooth-min), bends the mip sample along the gradient, splits R and B for a
+// fringe, and adds a rim. The result is read back into a Direct2D bitmap because
+// the island is an UpdateLayeredWindow DIB — D3D cannot present that directly.
+//
+// If duplication is unavailable the caller keeps DWM acrylic as the frost and
+// draws the rim in Direct2D. That path has no per-pixel refraction.
+class LiquidGlassRenderer {
+public:
+    static constexpr int kAllocW = 2048;
+    static constexpr int kAllocH = 1024;
+    static constexpr int kMips = 6;
+    static constexpr int kRimPad = 8;
+
+    ~LiquidGlassRenderer() { Shutdown(); }
+
+    void SetCaptureActive(HWND hwnd, bool on) {
+        if (!hwnd || captureActive_ == on) return;
+        captureActive_ = on;
+#ifndef WDA_NONE
+#define WDA_NONE 0x00000000
+#endif
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+        SetWindowDisplayAffinity(hwnd, on ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+        if (on) {
+            // The first frame after exclusion can still contain this window.
+            skipOne_ = true;
+            DwmBackdrop::ExcludeFromCapture();
+        }
+    }
+
+    bool GaveUp() const { return giveUp_; }
+    bool Ready() const { return ready_; }
+
+    // Screen-space capture is the whole overlay window plus the sample margin, so
+    // the pill can animate inside a stable ROI. `out*` is the tight glass bitmap
+    // in client pixels (the shapes, plus the rim).
+    bool Prepare(HWND hwnd, POINT origin, int windowW, int windowH,
+                 const LiquidGlass::Shape* shapes, int count, float tintR, float tintG, float tintB,
+                 float tintMix, float opacity, float veil, float sizeScale) {
+        ready_ = false;
+        if (giveUp_ || !hwnd || !shapes || count <= 0 || windowW < 2 || windowH < 2) return false;
+        if (!WindowsBuildAtLeast(19041)) {
+            if (!loggedOs_) {
+                loggedOs_ = true;
+                Wh_Log(L"Liquid glass: desktop capture needs Windows 10 2004 or newer. Using acrylic frost.");
+            }
+            giveUp_ = true;
+            return false;
+        }
+
+        int minL = 10000000, minT = 10000000, maxR = -10000000, maxB = -10000000;
+        int live = 0;
+        for (int i = 0; i < count && i < LiquidGlass::kMaxShapes; ++i) {
+            if (!shapes[i].enabled) continue;
+            minL = std::min(minL, static_cast<int>(std::floor(shapes[i].left)));
+            minT = std::min(minT, static_cast<int>(std::floor(shapes[i].top)));
+            maxR = std::max(maxR, static_cast<int>(std::ceil(shapes[i].right)));
+            maxB = std::max(maxB, static_cast<int>(std::ceil(shapes[i].bottom)));
+            ++live;
+        }
+        if (live == 0) return false;
+
+        outLeft_ = minL - kRimPad;
+        outTop_ = minT - kRimPad;
+        outW_ = std::max(1, (maxR + kRimPad) - outLeft_);
+        outH_ = std::max(1, (maxB + kRimPad) - outTop_);
+        if (outW_ > kAllocW) {
+            const int cx = outLeft_ + outW_ / 2;
+            outW_ = kAllocW;
+            outLeft_ = cx - outW_ / 2;
+        }
+        if (outH_ > kAllocH) {
+            const int cy = outTop_ + outH_ / 2;
+            outH_ = kAllocH;
+            outTop_ = cy - outH_ / 2;
+        }
+
+        if (!EnsureDevice(hwnd)) return false;
+        if (!EnsureShaders()) return false;
+        if (!EnsureTargets()) return false;
+
+        SetCaptureActive(hwnd, true);
+        DwmBackdrop::ExcludeFromCapture();
+
+        RECT cap = {};
+        cap.left = origin.x - LiquidGlass::kSampleMarginPx;
+        cap.top = origin.y - LiquidGlass::kSampleMarginPx;
+        cap.right = origin.x + windowW + LiquidGlass::kSampleMarginPx;
+        cap.bottom = origin.y + windowH + LiquidGlass::kSampleMarginPx;
+        // Stay on this output. A straddling window keeps the portion we can see.
+        const int outR = outputLeft_ + outputW_;
+        const int outB = outputTop_ + outputH_;
+        cap.left = std::max(cap.left, outputLeft_);
+        cap.top = std::max(cap.top, outputTop_);
+        cap.right = std::min(cap.right, outR);
+        cap.bottom = std::min(cap.bottom, outB);
+        if (cap.right - cap.left > kAllocW) {
+            const int cx = (cap.left + cap.right) / 2;
+            cap.left = cx - kAllocW / 2;
+            cap.right = cap.left + kAllocW;
+        }
+        if (cap.bottom - cap.top > kAllocH) {
+            const int cy = (cap.top + cap.bottom) / 2;
+            cap.top = cy - kAllocH / 2;
+            cap.bottom = cap.top + kAllocH;
+        }
+        if (cap.right - cap.left < 4 || cap.bottom - cap.top < 4) return false;
+
+        if (!CaptureRoi(cap)) return false;
+        if (!RenderGlass(origin, shapes, count, tintR, tintG, tintB, tintMix, opacity, veil, sizeScale)) {
+            return false;
+        }
+        if (!Readback()) return false;
+        ready_ = true;
+        return true;
+    }
+
+    bool Blit(ID2D1RenderTarget* target) {
+        if (!ready_ || !target || outW_ < 1 || outH_ < 1 || pixels_.empty()) return false;
+        const D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(outW_), static_cast<UINT32>(outH_));
+        const UINT pitch = static_cast<UINT>(outW_ * 4);
+        if (!bitmap_ || bmpW_ != outW_ || bmpH_ != outH_) {
+            bitmap_.Reset();
+            const D2D1_BITMAP_PROPERTIES props = D2D1::BitmapProperties(
+                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+            if (FAILED(target->CreateBitmap(size, pixels_.data(), pitch, props, &bitmap_)) || !bitmap_) {
+                return false;
+            }
+            bmpW_ = outW_;
+            bmpH_ = outH_;
+        } else if (FAILED(bitmap_->CopyFromMemory(nullptr, pixels_.data(), pitch))) {
+            bitmap_.Reset();
+            return false;
+        }
+        const D2D1_RECT_F dest = D2D1::RectF(static_cast<float>(outLeft_), static_cast<float>(outTop_),
+                                             static_cast<float>(outLeft_ + outW_),
+                                             static_cast<float>(outTop_ + outH_));
+        target->DrawBitmap(bitmap_.Get(), dest, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+        return true;
+    }
+
+    void OutputRect(int* left, int* top, int* right, int* bottom) const {
+        if (left) *left = outLeft_;
+        if (top) *top = outTop_;
+        if (right) *right = outLeft_ + outW_;
+        if (bottom) *bottom = outTop_ + outH_;
+    }
+
+    void Shutdown() {
+        ready_ = false;
+        hasMips_ = false;
+        bitmap_.Reset();
+        bmpW_ = bmpH_ = 0;
+        for (int i = 0; i < kMips; ++i) {
+            mipSrv_[i].Reset();
+            mipRtv_[i].Reset();
+            mipTex_[i].Reset();
+        }
+        outSrv_.Reset();
+        outRtv_.Reset();
+        outTex_.Reset();
+        staging_.Reset();
+        cbCopy_.Reset();
+        cbDown_.Reset();
+        cbGlass_.Reset();
+        samp_.Reset();
+        raster_.Reset();
+        vs_.Reset();
+        psCopy_.Reset();
+        psDown_.Reset();
+        psGlass_.Reset();
+        dup_.Reset();
+        ctx_.Reset();
+        device_.Reset();
+        monitor_ = nullptr;
+        targets_ = false;
+        shaders_ = false;
+    }
+
+private:
+    struct alignas(16) CopyCB {
+        float capX, capY, deskX, deskY;
+        float deskW, deskH, capW, capH;
+    };
+    struct alignas(16) DownCB {
+        float srcW, srcH, srcAllocW, srcAllocH;
+        float dstW, dstH, dstAllocW, dstAllocH;
+    };
+    struct alignas(16) GlassCB {
+        float shape[4][4];
+        float meta[4][4];
+        float p0[4];
+        float p1[4];
+        float p2[4];
+        float p3[4];
+        float p4[4];
+        float mipGeom[6][4];
+    };
+    static_assert(sizeof(CopyCB) % 16 == 0, "copy cb");
+    static_assert(sizeof(DownCB) % 16 == 0, "down cb");
+    static_assert(sizeof(GlassCB) % 16 == 0, "glass cb");
+
+    bool EnsureDevice(HWND hwnd) {
+        const HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        if (device_ && dup_ && mon == monitor_) return true;
+        if (device_ && mon == monitor_ && !dup_) {
+            return BindOutput(mon);
+        }
+        Shutdown();
+        monitor_ = mon;
+
+        ComPtr<IDXGIFactory1> factory;
+        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return false;
+        ComPtr<IDXGIAdapter1> adapter;
+        ComPtr<IDXGIOutput> matched;
+        for (UINT ai = 0; !matched && factory->EnumAdapters1(ai, &adapter) != DXGI_ERROR_NOT_FOUND; ++ai) {
+            ComPtr<IDXGIOutput> output;
+            for (UINT oi = 0; adapter->EnumOutputs(oi, &output) != DXGI_ERROR_NOT_FOUND; ++oi) {
+                DXGI_OUTPUT_DESC od = {};
+                output->GetDesc(&od);
+                if (od.Monitor == mon) {
+                    matched = output;
+                    break;
+                }
+                output.Reset();
+            }
+            if (!matched) adapter.Reset();
+        }
+        const D3D_FEATURE_LEVEL levels[] = {
+            D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
+        D3D_FEATURE_LEVEL got = D3D_FEATURE_LEVEL_10_0;
+        HRESULT hr = D3D11CreateDevice(adapter.Get(), adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE,
+                                       nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 3, D3D11_SDK_VERSION,
+                                       &device_, &got, &ctx_);
+        if (FAILED(hr) || !device_) {
+            if (!loggedDup_) {
+                loggedDup_ = true;
+                Wh_Log(L"Liquid glass: D3D11 device failed (0x%08X). Using acrylic frost.", static_cast<unsigned>(hr));
+            }
+            return false;
+        }
+        return BindOutput(mon);
+    }
+
+    bool BindOutput(HMONITOR mon) {
+        dup_.Reset();
+        hasMips_ = false;
+        if (!device_) return false;
+        ComPtr<IDXGIDevice> dxgi;
+        if (FAILED(device_.As(&dxgi))) return false;
+        ComPtr<IDXGIAdapter> adapter;
+        if (FAILED(dxgi->GetAdapter(&adapter))) return false;
+        ComPtr<IDXGIOutput> output;
+        for (UINT i = 0; adapter->EnumOutputs(i, &output) != DXGI_ERROR_NOT_FOUND; ++i) {
+            DXGI_OUTPUT_DESC od = {};
+            output->GetDesc(&od);
+            if (od.Monitor == mon) {
+                outputLeft_ = od.DesktopCoordinates.left;
+                outputTop_ = od.DesktopCoordinates.top;
+                outputW_ = od.DesktopCoordinates.right - od.DesktopCoordinates.left;
+                outputH_ = od.DesktopCoordinates.bottom - od.DesktopCoordinates.top;
+                ComPtr<IDXGIOutput1> output1;
+                if (FAILED(output.As(&output1))) return false;
+                const HRESULT hr = output1->DuplicateOutput(device_.Get(), &dup_);
+                if (FAILED(hr)) {
+                    if (!loggedDup_) {
+                        loggedDup_ = true;
+                        Wh_Log(L"Liquid glass: desktop duplication unavailable (0x%08X). Using acrylic frost.",
+                               static_cast<unsigned>(hr));
+                    }
+                    return false;
+                }
+                // The first acquired frame can still contain this window. Drop it.
+                skipOne_ = true;
+                monitor_ = mon;
+                return true;
+            }
+            output.Reset();
+        }
+        return false;
+    }
+
+    bool EnsureShaders() {
+        if (shaders_) return true;
+        if (giveUp_ || !device_) return false;
+        if (!compile_) {
+            HMODULE lib = LoadLibraryW(L"d3dcompiler_47.dll");
+            if (!lib) lib = LoadLibraryW(L"d3dcompiler_43.dll");
+            compile_ = lib ? reinterpret_cast<D3DCompileFn>(GetProcAddress(lib, "D3DCompile")) : nullptr;
+            if (!compile_) {
+                Wh_Log(L"Liquid glass: d3dcompiler is missing. Using acrylic frost.");
+                giveUp_ = true;
+                return false;
+            }
+        }
+
+        static const char kVs[] = R"lg(
+struct VSOut { float4 pos : SV_Position; };
+VSOut main(uint id : SV_VertexID) {
+    VSOut o;
+    float2 uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return o;
+}
+)lg";
+        static const char kCopy[] = R"lg(
+Texture2D desktop : register(t0);
+SamplerState samp : register(s0);
+cbuffer CopyCB : register(b0) {
+    float4 a; // capX, capY, deskX, deskY
+    float4 b; // deskW, deskH, capW, capH
+};
+float4 main(float4 pos : SV_Position) : SV_Target {
+    float2 screen = a.xy + pos.xy;
+    float2 local = screen - a.zw;
+    float2 texel = floor(local);
+    float2 uv = (texel + 0.5) / max(b.xy, float2(1.0, 1.0));
+    uv = clamp(uv, 0.5 / max(b.xy, float2(1.0, 1.0)), 1.0 - 0.5 / max(b.xy, float2(1.0, 1.0)));
+    return desktop.SampleLevel(samp, uv, 0);
+}
+)lg";
+        static const char kDown[] = R"lg(
+Texture2D srcTex : register(t0);
+SamplerState samp : register(s0);
+cbuffer DownCB : register(b0) {
+    float4 srcGeom; // valid.xy, alloc.xy
+    float4 dstGeom;
+};
+float2 toUv(float2 srcPx, float2 alloc, float2 valid) {
+    float2 uv = srcPx / max(alloc, float2(1.0, 1.0));
+    float2 lo = 0.5 / max(alloc, float2(1.0, 1.0));
+    float2 hi = (valid - 0.5) / max(alloc, float2(1.0, 1.0));
+    return clamp(uv, lo, max(lo, hi));
+}
+float4 main(float4 pos : SV_Position) : SV_Target {
+    float2 srcValid = srcGeom.xy;
+    float2 srcAlloc = srcGeom.zw;
+    float2 dstValid = dstGeom.xy;
+    float2 scale = srcValid / max(dstValid, float2(1.0, 1.0));
+    float2 center = pos.xy * scale;
+    float2 d = 0.25 * scale;
+    float4 c = srcTex.SampleLevel(samp, toUv(center + float2(-d.x, -d.y), srcAlloc, srcValid), 0);
+    c += srcTex.SampleLevel(samp, toUv(center + float2( d.x, -d.y), srcAlloc, srcValid), 0);
+    c += srcTex.SampleLevel(samp, toUv(center + float2(-d.x,  d.y), srcAlloc, srcValid), 0);
+    c += srcTex.SampleLevel(samp, toUv(center + float2( d.x,  d.y), srcAlloc, srcValid), 0);
+    return c * 0.25;
+}
+)lg";
+        // SDF block matches LiquidGlass::SdRoundBox / SdCapsule / SdNotch / SMinPoly.
+        static const char kGlass[] = R"lg(
+Texture2D mip0 : register(t0);
+Texture2D mip1 : register(t1);
+Texture2D mip2 : register(t2);
+Texture2D mip3 : register(t3);
+Texture2D mip4 : register(t4);
+Texture2D mip5 : register(t5);
+SamplerState samp : register(s0);
+cbuffer GlassCB : register(b0) {
+    float4 shape0, shape1, shape2, shape3;
+    float4 meta0, meta1, meta2, meta3;
+    float4 p0; // sminK, refractPx, chromaPx, rimPx
+    float4 p1; // tint.rgb, tintMix
+    float4 p2; // veil, opacity, unused, thickness
+    float4 p3; // winOrigin.xy, outOrigin.xy
+    float4 p4; // capOrigin.xy, capSize.xy
+    float4 mipGeom[6];
+};
+float3 sdRound(float2 p, float2 h, float r) {
+    h = max(h, 0.0);
+    r = clamp(r, 0.0, min(h.x, h.y));
+    float2 q = abs(p) - h + r;
+    float2 o = max(q, 0.0);
+    float len = length(o);
+    float d = min(max(q.x, q.y), 0.0) + len - r;
+    float2 g;
+    if (len > 1e-5) g = o / len;
+    else g = q.x > q.y ? float2(1, 0) : float2(0, 1);
+    g *= sign(p + float2(1e-8, 1e-8));
+    return float3(d, g);
+}
+float3 sdCapsule(float2 p, float2 h) {
+    h = max(h, 0.0);
+    float rad = min(h.x, h.y);
+    float2 a = max(h - rad, 0.0);
+    float2 c = clamp(p, -a, a);
+    float2 dlt = p - c;
+    float len = length(dlt);
+    float2 g = len > 1e-5 ? dlt / len : float2(1, 0);
+    return float3(len - rad, g);
+}
+float3 sdNotch(float2 p, float2 h, float r) {
+    r = max(r, 0.0);
+    float3 box = sdRound(float2(p.x, p.y + r), float2(h.x, h.y + r), r);
+    float sdTop = -p.y - h.y;
+    if (sdTop > box.x) return float3(sdTop, 0.0, -1.0);
+    return box;
+}
+float3 sminPoly(float3 a, float3 b, float k) {
+    if (k <= 1e-3) return a.x <= b.x ? a : b;
+    float h = clamp(0.5 + 0.5 * (b.x - a.x) / k, 0.0, 1.0);
+    float d = lerp(b.x, a.x, h) - k * h * (1.0 - h);
+    float2 g = lerp(b.yz, a.yz, h);
+    return float3(d, g);
+}
+float3 evalShape(float4 sh, float4 me, float2 xy) {
+    float2 c = float2((sh.x + sh.z) * 0.5, (sh.y + sh.w) * 0.5);
+    float2 h = max(float2(sh.z - sh.x, sh.w - sh.y) * 0.5, 0.0);
+    float2 p = xy - c;
+    float kind = me.y;
+    if (kind > 1.5) return sdNotch(p, h, me.x);
+    if (kind > 0.5) return sdCapsule(p, h);
+    return sdRound(p, h, me.x);
+}
+void accum(inout float3 acc, inout float any, float4 sh, float4 me, float2 xy) {
+    if (me.z < 0.5) return;
+    float3 s = evalShape(sh, me, xy);
+    if (any < 0.5) { acc = s; any = 1.0; }
+    else acc = sminPoly(acc, s, p0.x);
+}
+float3 scene(float2 xy) {
+    float3 acc = float3(1e6, 0.0, -1.0);
+    float any = 0.0;
+    accum(acc, any, shape0, meta0, xy);
+    accum(acc, any, shape1, meta1, xy);
+    accum(acc, any, shape2, meta2, xy);
+    accum(acc, any, shape3, meta3, xy);
+    float len = length(acc.yz);
+    float2 g = len > 1e-4 ? acc.yz / len : float2(0.0, -1.0);
+    return float3(acc.x, g);
+}
+float2 geomUv(float4 geom, float2 validUv) {
+    float2 valid = max(geom.xy, float2(1.0, 1.0));
+    float2 alloc = max(geom.zw, float2(1.0, 1.0));
+    validUv = clamp(validUv, 0.0, 1.0);
+    float2 uv = validUv * (valid / alloc);
+    float2 lo = 0.5 / alloc;
+    float2 hi = (valid - 0.5) / alloc;
+    return clamp(uv, lo, max(lo, hi));
+}
+float4 sampleMip(int level, float2 validUv) {
+    // Constant indices: shader model 4 cannot dynamically index a cbuffer array.
+    if (level <= 0) return mip0.SampleLevel(samp, geomUv(mipGeom[0], validUv), 0);
+    if (level == 1) return mip1.SampleLevel(samp, geomUv(mipGeom[1], validUv), 0);
+    if (level == 2) return mip2.SampleLevel(samp, geomUv(mipGeom[2], validUv), 0);
+    if (level == 3) return mip3.SampleLevel(samp, geomUv(mipGeom[3], validUv), 0);
+    if (level == 4) return mip4.SampleLevel(samp, geomUv(mipGeom[4], validUv), 0);
+    return mip5.SampleLevel(samp, geomUv(mipGeom[5], validUv), 0);
+}
+float4 sampleLod(float2 validUv, float lod) {
+    lod = clamp(lod, 0.0, 5.0);
+    int i = (int)floor(lod);
+    float f = lod - (float)i;
+    int j = min(i + 1, 5);
+    return lerp(sampleMip(i, validUv), sampleMip(j, validUv), f);
+}
+float edgeLens(float distance, float amount, float thickness) {
+    if (thickness <= 1e-4 || amount <= 0.0) return 0.0;
+    float t = saturate(-distance / thickness);
+    float bell = sqrt(max(0.0, (2.0 - t) * t));
+    return amount * (1.0 - saturate(bell));
+}
+float4 main(float4 pos : SV_Position) : SV_Target {
+    float2 client = p3.zw + pos.xy;
+    float3 sdf = scene(client);
+    float d = sdf.x;
+    float2 g = sdf.yz;
+    float fw = max(abs(ddx(d)) + abs(ddy(d)), 0.75);
+    float cov = saturate(0.5 - d / fw);
+    float rimW = max(p0.w, 0.8);
+    float rim = exp(-(d * d) / (rimW * rimW));
+    if (cov <= 0.001 && rim < 0.02) return 0;
+    float2 screen = p3.xy + client;
+    float2 capSize = max(p4.zw, float2(1.0, 1.0));
+    float2 uv = (screen - p4.xy) / capSize;
+    float lens = edgeLens(d, p0.y, p2.w);
+    float chroma = p0.z;
+    float depth = saturate(-d / 36.0);
+    float lod = lerp(0.15, 4.2, depth);
+    float3 col;
+    col.r = sampleLod(uv + g * (lens + chroma) / capSize, lod).r;
+    col.g = sampleLod(uv + g * lens / capSize, lod).g;
+    col.b = sampleLod(uv + g * (lens - chroma) / capSize, lod).b;
+    float3 tint = p1.rgb;
+    col = lerp(col, tint, saturate(p1.w));
+    col = lerp(col, tint, saturate(p2.x) * saturate(-d / 12.0));
+    float top = saturate(-g.y);
+    float bottom = saturate(g.y);
+    float rimMask = 0.28 + 1.05 * top + 0.40 * bottom;
+    float3 rimCol = float3(0.90, 0.96, 1.0) * rim * rimMask;
+    float innerX = d + rimW * 1.35;
+    float inner = exp(-(innerX * innerX) / (rimW * rimW));
+    rimCol += float3(1.0, 1.0, 1.0) * inner * 0.16 * top;
+    float a = max(cov, saturate(rim));
+    a *= saturate(p2.y);
+    float3 rgb = col * cov + rimCol;
+    return float4(rgb * a, a);
+}
+)lg";
+
+        ComPtr<ID3DBlob> vsb, cb, db, gb;
+        if (!Compile(kVs, "main", "vs_4_0", vsb) || !Compile(kCopy, "main", "ps_4_0", cb) ||
+            !Compile(kDown, "main", "ps_4_0", db) || !Compile(kGlass, "main", "ps_4_0", gb)) {
+            Wh_Log(L"Liquid glass: shader compile failed. Using acrylic frost.");
+            giveUp_ = true;
+            return false;
+        }
+        if (FAILED(device_->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &vs_)) ||
+            FAILED(device_->CreatePixelShader(cb->GetBufferPointer(), cb->GetBufferSize(), nullptr, &psCopy_)) ||
+            FAILED(device_->CreatePixelShader(db->GetBufferPointer(), db->GetBufferSize(), nullptr, &psDown_)) ||
+            FAILED(device_->CreatePixelShader(gb->GetBufferPointer(), gb->GetBufferSize(), nullptr, &psGlass_))) {
+            giveUp_ = true;
+            return false;
+        }
+        D3D11_SAMPLER_DESC sd = {};
+        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sd.MaxLOD = D3D11_FLOAT32_MAX;
+        if (FAILED(device_->CreateSamplerState(&sd, &samp_))) return false;
+        D3D11_RASTERIZER_DESC rd = {};
+        rd.FillMode = D3D11_FILL_SOLID;
+        rd.CullMode = D3D11_CULL_NONE;
+        rd.DepthClipEnable = TRUE;
+        if (FAILED(device_->CreateRasterizerState(&rd, &raster_))) return false;
+        if (!MakeCB(sizeof(CopyCB), cbCopy_) || !MakeCB(sizeof(DownCB), cbDown_) || !MakeCB(sizeof(GlassCB), cbGlass_)) {
+            return false;
+        }
+        shaders_ = true;
+        return true;
+    }
+
+    bool MakeCB(UINT bytes, ComPtr<ID3D11Buffer>& buf) {
+        D3D11_BUFFER_DESC bd = {};
+        bd.ByteWidth = (bytes + 15u) & ~15u;
+        bd.Usage = D3D11_USAGE_DYNAMIC;
+        bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        return SUCCEEDED(device_->CreateBuffer(&bd, nullptr, &buf)) && buf;
+    }
+
+    bool Compile(const char* src, const char* entry, const char* profile, ComPtr<ID3DBlob>& blob) {
+        ID3DBlob* code = nullptr;
+        ID3DBlob* err = nullptr;
+        const HRESULT hr = compile_(src, std::strlen(src), nullptr, nullptr, nullptr, entry, profile, 0, 0, &code, &err);
+        if (err) {
+            const char* msg = static_cast<const char*>(err->GetBufferPointer());
+            wchar_t wide[240] = {};
+            MultiByteToWideChar(CP_UTF8, 0, msg ? msg : "", -1, wide, 220);
+            Wh_Log(L"Liquid glass shader: %s", wide);
+            err->Release();
+        }
+        if (FAILED(hr) || !code) return false;
+        blob.Attach(code);
+        return true;
+    }
+
+    bool EnsureTargets() {
+        if (targets_) return true;
+        for (int i = 0; i < kMips; ++i) {
+            const int w = std::max(1, kAllocW >> i);
+            const int h = std::max(1, kAllocH >> i);
+            if (!MakeRt(w, h, mipTex_[i], mipRtv_[i], mipSrv_[i])) return false;
+        }
+        if (!MakeRt(kAllocW, kAllocH, outTex_, outRtv_, outSrv_)) return false;
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = kAllocW;
+        td.Height = kAllocH;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_STAGING;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(device_->CreateTexture2D(&td, nullptr, &staging_))) return false;
+        targets_ = true;
+        return true;
+    }
+
+    bool MakeRt(int w, int h, ComPtr<ID3D11Texture2D>& tex, ComPtr<ID3D11RenderTargetView>& rtv,
+                ComPtr<ID3D11ShaderResourceView>& srv) {
+        D3D11_TEXTURE2D_DESC td = {};
+        td.Width = static_cast<UINT>(w);
+        td.Height = static_cast<UINT>(h);
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT;
+        td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        if (FAILED(device_->CreateTexture2D(&td, nullptr, &tex))) return false;
+        if (FAILED(device_->CreateRenderTargetView(tex.Get(), nullptr, &rtv))) return false;
+        if (FAILED(device_->CreateShaderResourceView(tex.Get(), nullptr, &srv))) return false;
+        return true;
+    }
+
+    void Unbind() {
+        ID3D11ShaderResourceView* nulls[6] = {};
+        ctx_->PSSetShaderResources(0, 6, nulls);
+        ID3D11RenderTargetView* nullRtv = nullptr;
+        ctx_->OMSetRenderTargets(1, &nullRtv, nullptr);
+    }
+
+    void Viewport(int w, int h) {
+        D3D11_VIEWPORT vp = {};
+        vp.Width = static_cast<float>(std::max(1, w));
+        vp.Height = static_cast<float>(std::max(1, h));
+        vp.MaxDepth = 1.0f;
+        ctx_->RSSetViewports(1, &vp);
+    }
+
+    bool Upload(ID3D11Buffer* buf, const void* data, UINT bytes) {
+        D3D11_MAPPED_SUBRESOURCE mapped = {};
+        if (FAILED(ctx_->Map(buf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)) || !mapped.pData) return false;
+        std::memcpy(mapped.pData, data, bytes);
+        ctx_->Unmap(buf, 0);
+        return true;
+    }
+
+    bool CaptureRoi(const RECT& cap) {
+        if (skipOne_) {
+            // Let DWM composite once with the island excluded before we trust a frame.
+            DwmFlush();
+        }
+        DXGI_OUTDUPL_FRAME_INFO info = {};
+        ComPtr<IDXGIResource> resource;
+        const HRESULT hr = dup_->AcquireNextFrame(0, &info, &resource);
+        if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
+            return hasMips_;
+        }
+        if (hr == DXGI_ERROR_ACCESS_LOST || hr == DXGI_ERROR_INVALID_CALL) {
+            dup_.Reset();
+            hasMips_ = false;
+            return false;
+        }
+        if (FAILED(hr)) return hasMips_;
+
+        const bool skip = skipOne_;
+        skipOne_ = false;
+        bool copied = false;
+        if (!skip) {
+            copied = CopyDesktop(resource.Get(), cap);
+        }
+        dup_->ReleaseFrame();
+        if (skip) return false;
+        if (copied) hasMips_ = true;
+        return hasMips_;
+    }
+
+    bool CopyDesktop(IDXGIResource* resource, const RECT& cap) {
+        // The duplication texture is not shader-readable. Copy the window's
+        // rectangle into mip 0, which is. Sampling it as an SRV fails on the
+        // desktop image most drivers hand back.
+        ComPtr<ID3D11Texture2D> desktop;
+        if (FAILED(resource->QueryInterface(IID_PPV_ARGS(&desktop))) || !desktop) return false;
+        D3D11_TEXTURE2D_DESC desc = {};
+        desktop->GetDesc(&desc);
+        if (desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM && desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) {
+            if (!loggedDup_) {
+                loggedDup_ = true;
+                Wh_Log(L"Liquid glass: desktop format %u is not BGRA8. Using acrylic frost.",
+                       static_cast<unsigned>(desc.Format));
+            }
+            return false;
+        }
+
+        const int capW = cap.right - cap.left;
+        const int capH = cap.bottom - cap.top;
+        int srcL = cap.left - outputLeft_;
+        int srcT = cap.top - outputTop_;
+        if (srcL < 0) srcL = 0;
+        if (srcT < 0) srcT = 0;
+        int srcR = srcL + capW;
+        int srcB = srcT + capH;
+        const int deskW = static_cast<int>(desc.Width);
+        const int deskH = static_cast<int>(desc.Height);
+        if (srcR > deskW) srcR = deskW;
+        if (srcB > deskH) srcB = deskH;
+        if (srcR - srcL < 4 || srcB - srcT < 4) return false;
+
+        D3D11_BOX box = {};
+        box.left = static_cast<UINT>(srcL);
+        box.top = static_cast<UINT>(srcT);
+        box.right = static_cast<UINT>(srcR);
+        box.bottom = static_cast<UINT>(srcB);
+        box.back = 1;
+        Unbind();
+        ctx_->CopySubresourceRegion(mipTex_[0].Get(), 0, 0, 0, 0, desktop.Get(), 0, &box);
+
+        ctx_->RSSetState(raster_.Get());
+        ctx_->IASetInputLayout(nullptr);
+        ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        int srcW = srcR - srcL;
+        int srcH = srcB - srcT;
+        for (int level = 0; level < kMips; ++level) {
+            mipValidW_[level] = std::max(1, srcW);
+            mipValidH_[level] = std::max(1, srcH);
+            if (level + 1 >= kMips) break;
+            const int dstW = std::max(1, srcW / 2);
+            const int dstH = std::max(1, srcH / 2);
+            DownCB down = {};
+            down.srcW = static_cast<float>(srcW);
+            down.srcH = static_cast<float>(srcH);
+            down.srcAllocW = static_cast<float>(std::max(1, kAllocW >> level));
+            down.srcAllocH = static_cast<float>(std::max(1, kAllocH >> level));
+            down.dstW = static_cast<float>(dstW);
+            down.dstH = static_cast<float>(dstH);
+            down.dstAllocW = static_cast<float>(std::max(1, kAllocW >> (level + 1)));
+            down.dstAllocH = static_cast<float>(std::max(1, kAllocH >> (level + 1)));
+            if (!Upload(cbDown_.Get(), &down, sizeof(down))) return false;
+            Viewport(dstW, dstH);
+            ID3D11RenderTargetView* dest = mipRtv_[level + 1].Get();
+            ctx_->OMSetRenderTargets(1, &dest, nullptr);
+            ctx_->VSSetShader(vs_.Get(), nullptr, 0);
+            ctx_->PSSetShader(psDown_.Get(), nullptr, 0);
+            ctx_->PSSetShaderResources(0, 1, mipSrv_[level].GetAddressOf());
+            ctx_->PSSetSamplers(0, 1, samp_.GetAddressOf());
+            ID3D11Buffer* db = cbDown_.Get();
+            ctx_->PSSetConstantBuffers(0, 1, &db);
+            ctx_->Draw(3, 0);
+            Unbind();
+            srcW = dstW;
+            srcH = dstH;
+        }
+        mipLeft_ = outputLeft_ + srcL;
+        mipTop_ = outputTop_ + srcT;
+        mipW_ = srcR - srcL;
+        mipH_ = srcB - srcT;
+        return true;
+    }
+
+    bool RenderGlass(POINT origin, const LiquidGlass::Shape* shapes, int count, float tintR, float tintG,
+                     float tintB, float tintMix, float opacity, float veil, float sizeScale) {
+        const float scale = std::clamp(sizeScale, 0.75f, 2.0f);
+        GlassCB cb = {};
+        for (int i = 0; i < 4; ++i) {
+            if (i < count && shapes[i].enabled) {
+                cb.shape[i][0] = shapes[i].left;
+                cb.shape[i][1] = shapes[i].top;
+                cb.shape[i][2] = shapes[i].right;
+                cb.shape[i][3] = shapes[i].bottom;
+                cb.meta[i][0] = shapes[i].radius;
+                cb.meta[i][1] = static_cast<float>(shapes[i].kind);
+                cb.meta[i][2] = 1.0f;
+            }
+        }
+        cb.p0[0] = LiquidGlass::kSminBase * std::max(0.75f, sizeScale);
+        cb.p0[1] = 12.0f * scale;
+        cb.p0[2] = 1.65f * std::min(scale, 1.6f);
+        cb.p0[3] = 2.15f * std::min(scale, 1.5f);
+        cb.p1[0] = tintR;
+        cb.p1[1] = tintG;
+        cb.p1[2] = tintB;
+        cb.p1[3] = std::clamp(tintMix, 0.0f, 1.0f);
+        cb.p2[0] = std::clamp(veil, 0.0f, 1.0f);
+        cb.p2[1] = std::clamp(opacity, 0.05f, 1.0f);
+        cb.p2[3] = 26.0f * scale;
+        cb.p3[0] = static_cast<float>(origin.x);
+        cb.p3[1] = static_cast<float>(origin.y);
+        cb.p3[2] = static_cast<float>(outLeft_);
+        cb.p3[3] = static_cast<float>(outTop_);
+        cb.p4[0] = static_cast<float>(mipLeft_);
+        cb.p4[1] = static_cast<float>(mipTop_);
+        cb.p4[2] = static_cast<float>(std::max(1, mipW_));
+        cb.p4[3] = static_cast<float>(std::max(1, mipH_));
+        for (int i = 0; i < kMips; ++i) {
+            cb.mipGeom[i][0] = static_cast<float>(std::max(1, mipValidW_[i]));
+            cb.mipGeom[i][1] = static_cast<float>(std::max(1, mipValidH_[i]));
+            cb.mipGeom[i][2] = static_cast<float>(std::max(1, kAllocW >> i));
+            cb.mipGeom[i][3] = static_cast<float>(std::max(1, kAllocH >> i));
+        }
+        if (!Upload(cbGlass_.Get(), &cb, sizeof(cb))) return false;
+
+        Unbind();
+        const float clear[4] = {0, 0, 0, 0};
+        ctx_->ClearRenderTargetView(outRtv_.Get(), clear);
+        Viewport(outW_, outH_);
+        ID3D11RenderTargetView* rtv = outRtv_.Get();
+        ctx_->OMSetRenderTargets(1, &rtv, nullptr);
+        ctx_->RSSetState(raster_.Get());
+        ctx_->VSSetShader(vs_.Get(), nullptr, 0);
+        ctx_->PSSetShader(psGlass_.Get(), nullptr, 0);
+        ID3D11ShaderResourceView* srvs[6] = {
+            mipSrv_[0].Get(), mipSrv_[1].Get(), mipSrv_[2].Get(),
+            mipSrv_[3].Get(), mipSrv_[4].Get(), mipSrv_[5].Get()};
+        ctx_->PSSetShaderResources(0, 6, srvs);
+        ctx_->PSSetSamplers(0, 1, samp_.GetAddressOf());
+        ID3D11Buffer* buf = cbGlass_.Get();
+        ctx_->PSSetConstantBuffers(0, 1, &buf);
+        ctx_->IASetInputLayout(nullptr);
+        ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx_->Draw(3, 0);
+        Unbind();
+        return true;
+    }
+
+    bool Readback() {
+        D3D11_BOX box = {};
+        box.right = static_cast<UINT>(outW_);
+        box.bottom = static_cast<UINT>(outH_);
+        box.back = 1;
+        ctx_->CopySubresourceRegion(staging_.Get(), 0, 0, 0, 0, outTex_.Get(), 0, &box);
+        D3D11_MAPPED_SUBRESOURCE mapped = {};
+        if (FAILED(ctx_->Map(staging_.Get(), 0, D3D11_MAP_READ, 0, &mapped)) || !mapped.pData) return false;
+        pixels_.resize(static_cast<size_t>(outW_) * static_cast<size_t>(outH_) * 4u);
+        const auto* src = static_cast<const uint8_t*>(mapped.pData);
+        for (int y = 0; y < outH_; ++y) {
+            std::memcpy(pixels_.data() + static_cast<size_t>(y) * static_cast<size_t>(outW_) * 4u,
+                        src + static_cast<size_t>(y) * mapped.RowPitch,
+                        static_cast<size_t>(outW_) * 4u);
+        }
+        ctx_->Unmap(staging_.Get(), 0);
+        return true;
+    }
+
+    using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR,
+                                          LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
+
+    ComPtr<ID3D11Device> device_;
+    ComPtr<ID3D11DeviceContext> ctx_;
+    ComPtr<IDXGIOutputDuplication> dup_;
+    ComPtr<ID3D11VertexShader> vs_;
+    ComPtr<ID3D11PixelShader> psCopy_, psDown_, psGlass_;
+    ComPtr<ID3D11SamplerState> samp_;
+    ComPtr<ID3D11RasterizerState> raster_;
+    ComPtr<ID3D11Buffer> cbCopy_, cbDown_, cbGlass_;
+    ComPtr<ID3D11Texture2D> mipTex_[kMips];
+    ComPtr<ID3D11RenderTargetView> mipRtv_[kMips];
+    ComPtr<ID3D11ShaderResourceView> mipSrv_[kMips];
+    ComPtr<ID3D11Texture2D> outTex_;
+    ComPtr<ID3D11RenderTargetView> outRtv_;
+    ComPtr<ID3D11ShaderResourceView> outSrv_;
+    ComPtr<ID3D11Texture2D> staging_;
+    ComPtr<ID2D1Bitmap> bitmap_;
+    std::vector<uint8_t> pixels_;
+    D3DCompileFn compile_ = nullptr;
+    HMONITOR monitor_ = nullptr;
+    int outputLeft_ = 0, outputTop_ = 0, outputW_ = 0, outputH_ = 0;
+    int mipLeft_ = 0, mipTop_ = 0, mipW_ = 0, mipH_ = 0;
+    int mipValidW_[kMips] = {};
+    int mipValidH_[kMips] = {};
+    int outLeft_ = 0, outTop_ = 0, outW_ = 0, outH_ = 0;
+    int bmpW_ = 0, bmpH_ = 0;
+    bool shaders_ = false;
+    bool targets_ = false;
+    bool hasMips_ = false;
+    bool ready_ = false;
+    bool giveUp_ = false;
+    bool loggedOs_ = false;
+    bool loggedDup_ = false;
+    bool captureActive_ = false;
+    bool skipOne_ = true;
+};
 
 // Always unregisters before registering so a settings change never leaks the
 // previous hotkey. Safe to call before the overlay window exists (no-ops).
@@ -15046,6 +16166,18 @@ class Renderer {
         bounds.top = std::max(0, static_cast<int>(std::floor(top - kRenderPadY - 12.0f)));
         bounds.right = std::min(pixelWidth, static_cast<int>(std::ceil(left + width + kRenderPadX + 4.0f)));
         bounds.bottom = std::min(pixelHeight, static_cast<int>(std::ceil(top + height + kRenderPadY + 12.0f)));
+        // Refraction and the mip blur read past the pill. Grow the partial update by
+        // that margin so a bent edge is not cut off at the dirty-rect boundary.
+        if (settings.materialDepth) {
+            const LiquidGlass::PxRect grown = LiquidGlass::ExpandDirty(
+                LiquidGlass::PxRect{static_cast<int>(bounds.left), static_cast<int>(bounds.top),
+                                    static_cast<int>(bounds.right), static_cast<int>(bounds.bottom)},
+                LiquidGlass::kSampleMarginPx, pixelWidth, pixelHeight);
+            bounds.left = grown.left;
+            bounds.top = grown.top;
+            bounds.right = grown.right;
+            bounds.bottom = grown.bottom;
+        }
 
         RECT dirty = {0, 0, pixelWidth, pixelHeight};
         if (!fullPaint) {
@@ -15096,29 +16228,70 @@ class Renderer {
         StepHoverScale(hoverTarget, now);
         const float scale = hoverScale_;
 
+        liquidFrameReady_ = false;
+        liquidBlitDone_ = false;
+        // The render loop rewrites the passed-in material to None when DWM acrylic
+        // cannot composite, so the fallback fill stays opaque. The capture does not
+        // need that compositor, so the user's own backdrop choice is what counts.
+        const bool wantLiquid = settings.materialDepth &&
+                                g_settings.backdropMaterial != BackdropMaterial::None &&
+                                !liquid_.GaveUp();
+        if (!wantLiquid || width < 2.0f || height < 2.0f) {
+            liquid_.SetCaptureActive(hwnd_, false);
+        }
+
+        D2D1_RECT_F primaryRect = D2D1::RectF(left, top, left + width, top + height);
+        D2D1_RECT_F secondaryRect = {};
+        bool hasSecondary = false;
+        if (width >= 2.0f && height >= 2.0f && secondary) {
+            const float gap = 12.0f * settings.sizeScale;
+            const float maxH = std::max(primary.height, secondary->height);
+            const bool hangFromTop = settings.notchStyle || settings.borderMergedMode;
+            const float pTop = hangFromTop ? top : top + (maxH - primary.height) * 0.5f;
+            const float sTop = hangFromTop ? top : top + (maxH - secondary->height) * 0.5f;
+            primaryRect = D2D1::RectF(left, pTop, left + primary.width, pTop + primary.height);
+            secondaryRect = D2D1::RectF(left + primary.width + gap, sTop,
+                                        left + primary.width + gap + secondary->width,
+                                        sTop + secondary->height);
+            hasSecondary = true;
+        }
+
+        if (wantLiquid && width >= 2.0f && height >= 2.0f) {
+            LiquidGlass::Shape shapes[LiquidGlass::kMaxShapes] = {};
+            int shapeCount = 0;
+            auto pushShape = [&](D2D1_RECT_F r) {
+                if (shapeCount >= LiquidGlass::kMaxShapes) return;
+                const PillGeom geom = LayoutPill(r, scale, settings);
+                shapes[shapeCount++] = LiquidGlass::MakeShape(geom.rect.left, geom.rect.top, geom.rect.right,
+                                                              geom.rect.bottom, geom.radius, settings.notchStyle);
+            };
+            pushShape(primaryRect);
+            if (hasSecondary) pushShape(secondaryRect);
+
+            D2D1_COLOR_F tint = pillBgColor_;
+            if (material_.onDark) {
+                tint = MixColor(tint, D2D1::ColorF(0.62f, 0.68f, 0.76f, 1.0f), 0.22f);
+            } else {
+                tint = MixColor(tint, D2D1::ColorF(0.94f, 0.97f, 1.0f, 1.0f), 0.12f);
+            }
+            const float veil = material_.onDark ? 0.10f : 0.04f;
+            liquidFrameReady_ = liquid_.Prepare(hwnd_, stage.origin, pixelWidth, pixelHeight, shapes, shapeCount,
+                                                tint.r, tint.g, tint.b, settings.backdropFillAlpha, settingsOpacity_,
+                                                veil, settings.sizeScale);
+            if (liquidFrameReady_) {
+                // Shadows sit under the one shared glass bitmap. DrawPill skips its own.
+                for (int i = 0; i < shapeCount; ++i) {
+                    if (!shapes[i].enabled) continue;
+                    DrawSoftShadow(D2D1::RectF(shapes[i].left, shapes[i].top, shapes[i].right, shapes[i].bottom),
+                                   shapes[i].radius);
+                }
+            }
+        }
 
         if (width >= 2.0f && height >= 2.0f) {
-            if (secondary) {
-                const float gap = 12.0f * settings.sizeScale;
-                const float maxH = std::max(primary.height, secondary->height);
-                // Notch / border-merged islands hang from the top edge, so the
-                // shorter pill stays flush with it instead of being centred
-                // inside the taller one's height (which pushed it down).
-                const bool hangFromTop = settings.notchStyle || settings.borderMergedMode;
-                const float pTop = hangFromTop ? top : top + (maxH - primary.height) * 0.5f;
-                const float sTop = hangFromTop ? top : top + (maxH - secondary->height) * 0.5f;
-
-                DrawPill(state, settings, primary,
-                         D2D1::RectF(left, pTop, left + primary.width, pTop + primary.height),
-                         scale, now);
-                DrawPill(state, settings, *secondary,
-                         D2D1::RectF(left + primary.width + gap, sTop,
-                                      left + primary.width + gap + secondary->width,
-                                      sTop + secondary->height),
-                         scale, now);
-            } else {
-                DrawPill(state, settings, primary,
-                         D2D1::RectF(left, top, left + width, top + height), scale, now);
+            DrawPill(state, settings, primary, primaryRect, scale, now);
+            if (hasSecondary) {
+                DrawPill(state, settings, *secondary, secondaryRect, scale, now);
             }
         }
 
@@ -15171,16 +16344,23 @@ class Renderer {
                 backdropTint = MixColor(backdropTint, D2D1::ColorF(0.95f, 0.97f, 1.0f, 1.0f), 0.22f);
             }
             backdropTint.a = 1.0f;
+            // A live refractive capture already contains the frost. The DWM acrylic
+            // window would paint a second blur behind the antialiased edge.
+            const BackdropMaterial backdrop = liquidFrameReady_ ? BackdropMaterial::None
+                                                                : settings.backdropMaterial;
             DwmBackdrop::Sync(hwnd_, stage.origin, pillRects_, pillRadii_, pillCount_,
-                              settings.notchStyle, settings.backdropMaterial, backdropTint,
-                              settings.backdropTint);
+                              settings.notchStyle, backdrop, backdropTint, settings.backdropTint);
         }
         return presented;
     }
 
     bool VisualMotionSettled() const { return visualMotionSettled_; }
+    bool LiquidBackdropLive() const { return liquidFrameReady_; }
+    bool LiquidGlassGaveUp() const { return liquid_.GaveUp(); }
 
     void Shutdown() {
+        liquid_.SetCaptureActive(hwnd_, false);
+        liquid_.Shutdown();
         ReleaseCachedResources();
         marqueeTitleCache_.layout.Reset();
         marqueeArtistCache_.layout.Reset();
@@ -16056,7 +17236,7 @@ class Renderer {
         spring.value = hoverMix_;
         spring.velocity = hoverMixVel_;
         spring.target = targetMix;
-        spring.Step(dt, 320.0f, 32.0f);
+        spring.Step(dt, 320.0f, LiquidGlass::CriticalDamping(320.0f, 1.0f));
         hoverMix_ = spring.value;
         hoverMixVel_ = spring.velocity;
         hoverScale_ = Clamp(1.0f + 0.025f * hoverMix_, 0.985f, 1.045f);
@@ -16091,7 +17271,7 @@ class Renderer {
         opacity.value = motion.opacity;
         opacity.velocity = motion.opacityVel;
         opacity.target = 1.0f;
-        opacity.Step(dt, 240.0f, 28.0f);
+        opacity.Step(dt, 240.0f, LiquidGlass::CriticalDamping(240.0f, 1.0f));
         motion.opacity = opacity.value;
         motion.opacityVel = opacity.velocity;
 
@@ -16099,7 +17279,7 @@ class Renderer {
         scale.value = motion.scaleMix;
         scale.velocity = motion.scaleMixVel;
         scale.target = 1.0f;
-        scale.Step(dt, 280.0f, 26.0f);
+        scale.Step(dt, 280.0f, LiquidGlass::CriticalDamping(280.0f, 0.96f));
         motion.scaleMix = scale.value;
         motion.scaleMixVel = scale.velocity;
 
@@ -16114,8 +17294,14 @@ class Renderer {
         return out;
     }
 
-    void DrawPill(const SharedState& state, const Settings& settings, const Activity& activity,
-                  D2D1_RECT_F rect, float scale, double now) {
+    struct PillGeom {
+        D2D1_RECT_F rect{};
+        float radius = 0.0f;
+    };
+
+    // Hover scale and corner radius shared by the SDF glass and DrawPill, so the
+    // refractive body and the content sit on the same outline.
+    PillGeom LayoutPill(D2D1_RECT_F rect, float scale, const Settings& settings) const {
         const float cx = (rect.left + rect.right) * 0.5f;
         const float cy = (rect.top + rect.bottom) * 0.5f;
         const float w = (rect.right - rect.left) * scale;
@@ -16128,8 +17314,17 @@ class Renderer {
         } else if (!settings.w11Style) {
             radius = std::min(radius, 44.0f * settings.sizeScale);
         }
-        // A radius larger than half the height breaks on a thin strip.
         radius = std::min(radius, std::min(w, h) * 0.5f);
+        return PillGeom{rect, radius};
+    }
+
+    void DrawPill(const SharedState& state, const Settings& settings, const Activity& activity,
+                  D2D1_RECT_F rect, float scale, double now) {
+        const PillGeom geom = LayoutPill(rect, scale, settings);
+        rect = geom.rect;
+        const float radius = geom.radius;
+        const float w = rect.right - rect.left;
+        const float h = rect.bottom - rect.top;
 
         // Strip mode: content fades in as the island grows out of the strip.
         const float contentAlpha = settings.stripMode
@@ -16141,7 +17336,7 @@ class Renderer {
             pillRadii_[pillCount_] = radius;
             ++pillCount_;
         }
-        if (contentAlpha > 0.01f) {
+        if (contentAlpha > 0.01f && !liquidFrameReady_) {
             const float savedOpacity = settingsOpacity_;
             settingsOpacity_ = savedOpacity * contentAlpha;
             DrawSoftShadow(rect, radius);
@@ -16704,13 +17899,44 @@ class Renderer {
         target_->DrawRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), brush, strokeWidth);
     }
 
-    // The island's material, bottom to top:
-    //   optional tint -> cool glass fill -> sheen -> inner shadow -> content scrim
-    //   -> accent bloom -> specular rim
-    // Live blur/acrylic is the DWM window underneath (see DwmBackdrop). With that
-    // off, the same lighting is painted on an opaque fill so the pane still reads
-    // as glass. Depth shading off skips the lighting and keeps a plain contour.
+    // Two thin strokes shifted along the corner so a failed capture still reads as
+    // a glass edge instead of a flat fill. The real fringe is the shader's split
+    // R/B sample; this is only the acrylic fallback.
+    void DrawChromaticFringe(D2D1_RECT_F rect, float radius, const Settings& settings) {
+        const float shift = std::max(0.8f, 1.05f * settings.sizeScale);
+        const float stroke = std::max(1.0f, 0.85f * settings.sizeScale);
+        const D2D1_COLOR_F red = D2D1::ColorF(1.0f, 0.28f, 0.38f, 0.55f * settingsOpacity_);
+        const D2D1_COLOR_F cyan = D2D1::ColorF(0.35f, 0.82f, 1.0f, 0.45f * settingsOpacity_);
+        if (ID2D1SolidColorBrush* brush = AcquireBrush(red)) {
+            const D2D1_RECT_F shifted = D2D1::RectF(rect.left + shift, rect.top + shift * 0.35f,
+                                                    rect.right + shift, rect.bottom + shift * 0.35f);
+            DrawIslandShape(shifted, radius, settings.w11Style, settings.notchStyle, brush, stroke);
+        }
+        if (ID2D1SolidColorBrush* brush = AcquireBrush(cyan)) {
+            const D2D1_RECT_F shifted = D2D1::RectF(rect.left - shift, rect.top - shift * 0.2f,
+                                                    rect.right - shift, rect.bottom - shift * 0.2f);
+            DrawIslandShape(shifted, radius, settings.w11Style, settings.notchStyle, brush, stroke);
+        }
+    }
+
+    // The island's material. With a captured backdrop the body is the refractive
+    // bitmap (SDF, mip blur, fringe, rim) and only a quiet accent wash is added
+    // here. Without a capture, DWM acrylic is the frost and the rim stays; the
+    // old full-height sheen is kept only for the opaque no-backdrop fill.
     void DrawPillSurface(D2D1_RECT_F rect, float radius, IslandKind kind, const Settings& settings) {
+        if (liquidFrameReady_) {
+            if (!liquidBlitDone_) {
+                liquidBlitDone_ = liquid_.Blit(target_.Get());
+            }
+            if (liquidBlitDone_) {
+                const float bloom = (kind == IslandKind::Media) ? 0.045f
+                                    : (kind == IslandKind::Idle) ? 0.022f
+                                                                 : 0.030f;
+                FillAccentBloom(rect, radius, bloom * settings.accentBloom);
+                return;
+            }
+        }
+
         // The dark tint scrim exists to deepen an opaque background. With a real
         // backdrop enabled it would just mud up the blur, so it is skipped.
         if (tintBrush_ && settings.backdropMaterial == BackdropMaterial::None) {
@@ -16740,8 +17966,11 @@ class Renderer {
         }
 
         if (settings.materialDepth) {
-            DrawGlassSheen(rect, radius, material_.onDark ? 0.20f : 0.26f);
-            DrawGlassInnerShadow(rect, radius);
+            const bool liveBackdrop = settings.backdropMaterial != BackdropMaterial::None;
+            if (!liveBackdrop) {
+                DrawGlassSheen(rect, radius, material_.onDark ? 0.20f : 0.26f);
+                DrawGlassInnerShadow(rect, radius);
+            }
             DrawGlassScrim(rect, radius, settings);
 
             // Kept quiet so the album-art wash tints the glass without painting over it.
@@ -16750,6 +17979,9 @@ class Renderer {
                                                              : 0.045f;
             FillAccentBloom(rect, radius, bloom * settings.accentBloom);
             DrawSpecularRim(rect, radius, settings);
+            if (liveBackdrop) {
+                DrawChromaticFringe(rect, radius, settings);
+            }
         } else if (settings.contourBorderMode != ContourBorderMode::Borderless && settings.contourBorderEnabled) {
             D2D1_COLOR_F borderColor = settings.contourBorderColor;
             float strokeWidth = settings.w11Style ? 1.0f : 0.8f;
@@ -19615,38 +20847,42 @@ class Renderer {
         const float artMorphRaw = Clamp((height - kCollapsedPillHeight) /
                                         (kArtMorphEndHeight - kCollapsedPillHeight), 0.0f, 1.0f);
 
-        // Shrinking follows the height exactly (unchanged). Expanding is not
-        // allowed to run faster than kArtExpandSec for the full circle -> square
-        // change, because the expand spring is so fast that the morph would
-        // otherwise be over in a few frames.
-        constexpr float kArtExpandSec = 0.26f;
-        // The art only travels to its expanded spot on the Media tab. On any other
-        // first tab (e.g. pinned lyrics) it just follows the height, with no throttle.
+        // Retargetable spring. The height is the target, so expanding or collapsing
+        // mid-way keeps the velocity already on the cover. The media tab is a little
+        // softer so the circle-to-square travel is visible; other tabs track the height.
         const bool artOnMediaTab = NormalizedTabIndex(settings) == MediaTabIndex(settings);
         const bool freshMorph = artMorphLast_ >= 0.0 && (now - artMorphLast_) < 0.25;
         const float dtMorph = freshMorph ? Clamp(static_cast<float>(now - artMorphLast_), 0.001f, 0.05f) : 0.0f;
         artMorphLast_ = now;
 
-        if (!freshMorph || artMorphRaw <= artMorphLin_ || !artOnMediaTab) {
+        if (!freshMorph) {
             artMorphLin_ = artMorphRaw;
+            artMorphVel_ = 0.0f;
         } else {
-            artMorphLin_ = std::min(artMorphRaw, artMorphLin_ + dtMorph / kArtExpandSec);
-            g_layoutDirty = true;  // keep frames coming until the morph catches up
+            const float stiff = artOnMediaTab ? 170.0f : 460.0f;
+            const float ratio = artOnMediaTab ? 0.95f : 1.0f;
+            LiquidGlass::StepSemiImplicitSpring(artMorphLin_, artMorphVel_, artMorphRaw, dtMorph, stiff,
+                                                LiquidGlass::CriticalDamping(stiff, ratio));
+            if (std::fabs(artMorphLin_ - artMorphRaw) > 0.012f || std::fabs(artMorphVel_) > 0.02f) {
+                visualMotionSettled_ = false;
+            }
         }
         const float artMorph = SmoothStep01(artMorphLin_);
 
-        // Source badge: hidden during the morph, fades in once the art hands over
-        // to the expanded layer (this used to pop in instantly).
-        if (artMorph >= 1.0f) {
-            if (!freshMorph) {
-                artBadgeAlpha_ = 1.0f;
-            } else if (artBadgeAlpha_ < 1.0f) {
-                artBadgeAlpha_ = std::min(1.0f, artBadgeAlpha_ + dtMorph / 0.20f);
-                g_layoutDirty = true;
-            }
+        // Source badge eases in once the cover has arrived, and eases back out if
+        // the island collapses before it finishes. Re-aiming does not zero the fade.
+        const float badgeTarget = artMorphLin_ > 0.92f ? 1.0f : 0.0f;
+        if (!freshMorph) {
+            artBadgeAlpha_ = badgeTarget;
+            artBadgeVel_ = 0.0f;
         } else {
-            artBadgeAlpha_ = 0.0f;
+            LiquidGlass::StepSemiImplicitSpring(artBadgeAlpha_, artBadgeVel_, badgeTarget, dtMorph, 200.0f,
+                                                LiquidGlass::CriticalDamping(200.0f, 1.0f));
+            if (std::fabs(artBadgeAlpha_ - badgeTarget) > 0.012f || std::fabs(artBadgeVel_) > 0.02f) {
+                visualMotionSettled_ = false;
+            }
         }
+        artBadgeAlpha_ = Clamp(artBadgeAlpha_, 0.0f, 1.0f);
         float pillClockSection = 0.0f;
         if (settings.mediaPillClock && idleTextFormat_) {
             pillClockSection = MeasureMediaPill(state, settings).sectionWidth;
@@ -24720,9 +25956,14 @@ class Renderer {
     bool         upkeepPending_ = false;  // z-order upkeep requested, throttled in Render()
     double       lastUpkeepAt_ = -1e9;    // last time ApplyOverlayZOrder actually ran
     bool         islandHiding_ = false; // target size is 0 (auto-hide / fullscreen): art shrinks with the pill
-    float        artMorphLin_ = 0.0f;   // art circle->square progress (linear, before easing)
+    float        artMorphLin_ = 0.0f;   // cover morph spring position, 0 collapsed .. 1 expanded
+    float        artMorphVel_ = 0.0f;
     double       artMorphLast_ = -1.0;
     float        artBadgeAlpha_ = 1.0f; // source badge opacity on the expanded art
+    float        artBadgeVel_ = 0.0f;
+    LiquidGlassRenderer liquid_;
+    bool         liquidFrameReady_ = false;
+    bool         liquidBlitDone_ = false;
     double       pillTitlePendingAt_ = -1.0;
     uint64_t     pillArtHash_ = 0;
     std::wstring pillTitle_;
@@ -27638,41 +28879,45 @@ DWORD WINAPI RenderThreadProc(void*) {
         dt = Clamp(dt, 0.001f, 0.050f);
 
         float styleStiffnessMult = 1.0f;
-        float styleDampingMult = 1.0f;
+        float styleDampingRatio = 0.95f;
         if (g_settings.animationStyle == AnimationStyle::Smooth) {
             styleStiffnessMult = 1.0f;
-            styleDampingMult = 1.35f; // Critically damped, no bounciness
+            styleDampingRatio = 1.0f; // critically damped
         } else if (g_settings.animationStyle == AnimationStyle::Bouncy) {
-            styleStiffnessMult = 1.1f;
-            styleDampingMult = 0.70f; // Underdamped, lively elasticity
+            styleStiffnessMult = 1.05f;
+            styleDampingRatio = 0.62f; // underdamped
         } else if (g_settings.animationStyle == AnimationStyle::Snappy) {
-            styleStiffnessMult = 1.5f;
-            styleDampingMult = 1.25f; // High stiffness and quick settle
+            styleStiffnessMult = 1.45f;
+            styleDampingRatio = 1.0f;
         }
 
         const float speed = g_settings.animationSpeed;
-        // Default style is an iOS spring: damping ratio ~0.83 on the way open
-        // (a small settle) and ~1.0 on the way closed (no bounce). Smooth,
-        // Bouncy and Snappy still scale these, so those presets keep their character.
+        // Damping is a ratio of critical (2*sqrt(k)). Default is critically-ish:
+        // a little underdamped while opening, critical while closing. The stored
+        // velocity means a new target mid-flight does not pop.
+        auto springDamping = [&](float stiffness, bool opening) {
+            float ratio = styleDampingRatio;
+            if (g_settings.animationStyle == AnimationStyle::Default) {
+                ratio = opening ? 0.90f : 1.0f;
+            }
+            return LiquidGlass::CriticalDamping(stiffness, ratio);
+        };
+
         float widthStiffness = 340.0f * styleStiffnessMult;
-        float widthDamping = 32.0f * styleDampingMult;
         if (targetWidth > widthSpring.value) {
             widthStiffness = 420.0f * styleStiffnessMult;
-            widthDamping = 34.0f * styleDampingMult;
         } else if (targetWidth < widthSpring.value) {
             widthStiffness = 280.0f * styleStiffnessMult;
-            widthDamping = 34.0f * styleDampingMult;
         }
+        const float widthDamping = springDamping(widthStiffness, targetWidth > widthSpring.value);
 
         float heightStiffness = 340.0f * styleStiffnessMult;
-        float heightDamping = 32.0f * styleDampingMult;
         if (targetHeight > heightSpring.value) {
             heightStiffness = 420.0f * styleStiffnessMult;
-            heightDamping = 34.0f * styleDampingMult;
         } else if (targetHeight < heightSpring.value) {
             heightStiffness = 280.0f * styleStiffnessMult;
-            heightDamping = 34.0f * styleDampingMult;
         }
+        const float heightDamping = springDamping(heightStiffness, targetHeight > heightSpring.value);
 
         widthSpring.Step(dt * speed, widthStiffness, widthDamping);
         if (widthSpring.value < 0.0f) {
@@ -27686,7 +28931,10 @@ DWORD WINAPI RenderThreadProc(void*) {
             heightSpring.velocity = 0.0f;
         }
 
-        nudgeSpring.Step(dt * speed, 280.0f * styleStiffnessMult, 24.0f * styleDampingMult);
+        {
+            const float nudgeK = 280.0f * styleStiffnessMult;
+            nudgeSpring.Step(dt * speed, nudgeK, LiquidGlass::CriticalDamping(nudgeK, 1.0f));
+        }
 
         // Tracks the live level while the flyout is closed, so opening it doesn't sweep from a stale value.
         if (snapshot.volume.active) {
@@ -27964,6 +29212,26 @@ DWORD WINAPI RenderThreadProc(void*) {
         // The flag is written during Render, so this reads last frame's result.
         if (!renderer.VisualMotionSettled()) {
             needsRender = true;
+        }
+
+        // Keep the refractive frost live after the size spring settles, without
+        // pinning the island to the full refresh rate. A failed capture retries
+        // quickly at first, then backs off.
+        if (g_settings.materialDepth && g_settings.backdropMaterial != BackdropMaterial::None &&
+            widthSpring.value > 2.0f && heightSpring.value > 2.0f && !renderer.LiquidGlassGaveUp()) {
+            static double s_glassRefresh = -1.0;
+            static double s_glassDownSince = -1.0;
+            if (renderer.LiquidBackdropLive()) {
+                s_glassDownSince = -1.0;
+            } else if (s_glassDownSince < 0.0) {
+                s_glassDownSince = now;
+            }
+            const bool backedOff = s_glassDownSince >= 0.0 && (now - s_glassDownSince) > 2.0;
+            const double period = renderer.LiquidBackdropLive() ? 0.10 : (backedOff ? 2.0 : 0.05);
+            if (now - s_glassRefresh >= period) {
+                s_glassRefresh = now;
+                needsRender = true;
+            }
         }
 
         if (needsRender) {
