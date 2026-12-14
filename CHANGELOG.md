@@ -4,6 +4,14 @@ All notable changes, enhancements, and bug fixes for **Dynamic Island for Window
 
 ---
 
+## [1.4.0-gcal.2]
+
+The island is restyled in Apple's Liquid Glass language. Behavior is unchanged: the same modules, hit targets, themes, and settings still work.
+
+The surface is a Direct2D layered window (`UpdateLayeredWindow`) with an optional Desktop Window Manager blur/acrylic window clipped to the pill behind it. Frosted acrylic is now the default backdrop. On top of that blur the pill draws a cool translucent fill, a top sheen, an inner shadow, a soft content scrim, and a specular rim (a wide faint stroke plus a tighter core, bright at the top edge and along the lower catch-light). The drop shadow is punched out of the pane so it no longer darkens the blur. Corners are continuous (squircle) instead of plain circular arcs; a collapsed pill whose radius already fills its height stays a capsule. Expand and collapse use a slightly more iOS-like spring, and content fades and scales when the activity inside the pill changes.
+
+If Windows cannot composite a backdrop (older than 1803, Transparency effects off, or Battery saver), the same highlights are drawn on an opaque glass-tinted fill. That approximation has no live blur of the desktop. The glass adapts to light and dark *themes* (Porcelain versus the dark palettes). It does not sample the wallpaper.
+
 ## [1.4.0-gcal.1]
 
 Fork of 1.4.0 that installs beside the upstream mod (`dynamic-island-for-windows-gcal`). The calendar tab reads one or more private Google Calendar iCal addresses: days with events are dotted, the next few events are listed beside the month, and the collapsed island can show a heads-up such as `CS 4789 in 12 min` shortly before a timed event. No Google sign-in. A failed refresh keeps the last events that loaded.
