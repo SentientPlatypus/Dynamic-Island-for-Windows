@@ -2,7 +2,7 @@
 // @id              dynamic-island-for-windows-gcal
 // @name            Dynamic Island for Windows (Google Calendar)
 // @description     A living, breathing pill overlay inspired by iPhone's Dynamic Island, with Google Calendar events from a private iCal link. Reacts to media, downloads, clipboard, battery, and more.
-// @version         1.4.0-gcal.3
+// @version         1.4.0-gcal.4
 // @author          Himanshu
 // @github          https://github.com/SentientPlatypus
 // @include         windhawk.exe
@@ -6137,7 +6137,7 @@ public:
                  float tintMix, float opacity, float veil, float sizeScale) {
         ready_ = false;
         if (giveUp_ || !hwnd || !shapes || count <= 0 || windowW < 2 || windowH < 2) return false;
-        if (!WindowsBuildAtLeast(19041)) {
+        if (!DwmBackdrop::WindowsBuildAtLeast(19041)) {
             if (!loggedOs_) {
                 loggedOs_ = true;
                 Wh_Log(L"Liquid glass: desktop capture needs Windows 10 2004 or newer. Using acrylic frost.");
@@ -6188,10 +6188,10 @@ public:
         // Stay on this output. A straddling window keeps the portion we can see.
         const int outR = outputLeft_ + outputW_;
         const int outB = outputTop_ + outputH_;
-        cap.left = std::max(cap.left, outputLeft_);
-        cap.top = std::max(cap.top, outputTop_);
-        cap.right = std::min(cap.right, outR);
-        cap.bottom = std::min(cap.bottom, outB);
+        cap.left = std::max<LONG>(cap.left, outputLeft_);
+        cap.top = std::max<LONG>(cap.top, outputTop_);
+        cap.right = std::min<LONG>(cap.right, outR);
+        cap.bottom = std::min<LONG>(cap.bottom, outB);
         if (cap.right - cap.left > kAllocW) {
             const int cx = (cap.left + cap.right) / 2;
             cap.left = cx - kAllocW / 2;
