@@ -2,7 +2,7 @@
 // @id              dynamic-island-for-windows-gcal
 // @name            Dynamic Island for Windows (Google Calendar)
 // @description     A living, breathing pill overlay inspired by iPhone's Dynamic Island, with Google Calendar events from a private iCal link. Reacts to media, downloads, clipboard, battery, and more.
-// @version         1.4.0-gcal.1
+// @version         1.4.0-gcal.2
 // @author          Himanshu
 // @github          https://github.com/SentientPlatypus
 // @include         windhawk.exe
@@ -47,8 +47,8 @@ The Dynamic Island intelligently expands to display context-aware dashboards. Yo
 - **High-Res Clipboard & Notifications:** Instantly see what you copied or your latest Windows notifications, featuring crisp, high-fidelity 64px app icons extracted directly from system executables.
 - **360Hz+ Dynamic Fluid Animations:** Ultra-smooth resizing and splitting with native support for high refresh rate monitors (up to 360Hz/500Hz+) and zero idle CPU drain.
 - **Eight Curated Themes:** Obsidian, Graphite, Slate, Nord, Evergreen, Espresso, Plum and a light Porcelain, all switchable from the right-click menu's Theme submenu — or dial in your exact hex colors.
-- **Clean Flat Material:** Surfaces are built from soft downward depth shading, a drop shadow, and an accent wash tinted live from your album art. No rim lighting, no glass highlights, no outlined cards — nothing traces a bright line along an edge.
-- **Real Blur & Acrylic Backdrop:** Optionally paint genuine Windows blur or frosted acrylic behind the island so your desktop shows through it, exactly like the system's own surfaces. Requires Windows' **Transparency effects** to be turned on (see Usage & Settings below).
+- **Liquid Glass:** The island is a translucent pane: a cool tint over real backdrop blur, a soft specular rim where light catches the edge, a diffuse shadow underneath, and continuous (squircle) corners. Inner cards stay fill-only so a grid of them does not turn into a mesh of outlines.
+- **Real Blur & Acrylic Backdrop:** Frosted acrylic is the default material, so the desktop shows through the glass. Plain blur is available too. Requires Windows' **Transparency effects** to be turned on (see Usage & Settings below). On builds that cannot composite a backdrop, the same lighting is drawn as layered gradients.
 - **Translucent Backgrounds:** Hex colors accept an alpha channel (`#RRGGBBAA`), so you can make the island see-through while keeping text and icons perfectly crisp.
 - **Your Language:** The island's own labels follow your Windows display language across 12 languages, or you can pick one explicitly.
 - **File Tray:** Drag any file onto the island to park it on a shelf, then click to open it. You can now drag files back out into any folder or app, and remove them one by one. The island itself only references files, it never copies or moves them.
@@ -117,7 +117,7 @@ The secret address is a private link: anyone who has it can read that calendar, 
 
 ### Credits
 - **[Himanshu (devcode90) @GitHub](https://github.com/devcode90)**: Original author of Dynamic Island for Windows.
-- **[Geneustace Wicaksono (SentientPlatypus) @GitHub](https://github.com/SentientPlatypus)**: Google Calendar fork. Events from a private iCal address on the calendar tab, and an upcoming-event heads-up on the collapsed island.
+- **[Geneustace Wicaksono (SentientPlatypus) @GitHub](https://github.com/SentientPlatypus)**: Google Calendar fork. Events from a private iCal address on the calendar tab, and an upcoming-event heads-up on the collapsed island. Liquid Glass restyle of the island: frosted acrylic by default, a specular rim and inner shadow, continuous corners, and an iOS-like expand spring.
 - **[Sarthak Singh (sarthakaksh) @GitHub](https://github.com/sarthakaksh)**: Major feature overhaul including smoothing animations, right-click focus timer, strip mode, lyrics for songs, song recognition (Shazam) , quick lookup, Cross-Source Media Switching, hover clock, robust media controls, zero-CPU instant hide shortcut, Bluetooth battery integration, image clipboard thumbnails, and full-screen autohide fixes.
 - **[ciizerr @GitHub](https://github.com/ciizerr)**: Improved the UI by refining layout alignment, fixing dashboard scaling, and enhancing calendar and weather module integration.
 - **[ChrisSch-dev @GitHub](https://github.com/ChrisSch-dev)**: Added album title support, word wrapping for weather descriptions, sleep resume fixes, and various performance/movement stability improvements.
@@ -263,10 +263,10 @@ We love community contributions! To ensure high-quality updates, please follow t
       - '500': 500 FPS (Maximum / Uncapped)
   - AnimationStyle: default
     $name: Animation bounciness / style
-    $description: Control the spring physics and feel of the animation.
+    $description: Control the spring physics. Default is an iOS-like spring — a little life while the island expands, then a smooth settle on the way back down. Content inside the glass fades and scales slightly whenever the pill changes what it is showing.
     $options:
       - smooth: Smooth (No bounciness / Critically damped)
-      - default: Default (Balanced Apple-like spring)
+      - default: Default (iOS spring)
       - bouncy: Bouncy (Dynamic elastic spring)
       - snappy: Snappy (High stiffness, quick settle)
   - AnimationSpeed: normal
@@ -306,25 +306,25 @@ We love community contributions! To ensure high-quality updates, please follow t
   - TintIntensity: 72
     $name: Background tint intensity
     $description: 0 to 100. Controls how dark the background tint behind the island is.
-  - BackdropMaterial: none
+  - BackdropMaterial: acrylic
     $name: Backdrop material (real Windows blur)
-    $description: Paints genuine Windows blur or acrylic behind the island so your desktop and windows show through it, using the same effect the system uses for its own surfaces. Acrylic adds Windows' frosted grain and a tint of your background colour (see Acrylic tint strength). Requires Windows 10 1803 or newer, and Windows' Transparency effects must be turned ON (Settings > Personalization > Colors > Transparency effects, or on Windows 11 also Settings > Accessibility > Visual effects). If it is off, or Battery saver is on, you will only see a flat tint with no blur. When this is on, use Backdrop fill opacity below to control how much of the blur comes through.
+    $description: Paints genuine Windows blur or acrylic behind the island so your desktop and windows show through the glass, using the same effect the system uses for its own surfaces. Acrylic (the default) adds Windows' frosted grain and a cool tint of your background colour. Requires Windows 10 1803 or newer, and Windows' Transparency effects must be turned ON (Settings > Personalization > Colors > Transparency effects, or on Windows 11 also Settings > Accessibility > Visual effects). If it is off, or Battery saver is on, the island keeps the glass highlights and falls back to a layered tint with no live blur. When this is on, use Backdrop fill opacity below to control how much of the blur comes through.
     $options:
-      - none: Off (solid background)
+      - none: Off (layered glass, no live blur)
       - blur: Blur
       - acrylic: Acrylic (frosted)
-  - BackdropFillOpacity: 45
+  - BackdropFillOpacity: 38
     $name: Backdrop fill opacity
-    $description: 0 to 100. Only used when a Backdrop material is enabled. How opaque the island's own background stays on top of the blur - lower values let more of the blurred desktop through. Has no effect when the backdrop is Off.
-  - BackdropTint: 55
+    $description: 0 to 100. Only used when a Backdrop material is enabled. How opaque the island's own glass tint stays on top of the blur — lower values let more of the blurred desktop through. A soft scrim behind the content keeps text readable. Has no effect when the backdrop is Off.
+  - BackdropTint: 36
     $name: Acrylic tint strength
-    $description: 0 to 100. How strongly your background colour tints the backdrop. Acrylic uses the full strength; Blur uses a lighter wash of the same colour so the desktop stays readable.
+    $description: 0 to 100. How strongly your background colour tints the backdrop. The tint is cooled slightly so the pane stays a neutral glass. Acrylic uses the full strength; Blur uses a lighter wash of the same colour so the desktop stays readable.
   - MaterialDepth: true
     $name: Depth shading
-    $description: Adds soft downward shading and the accent wash so the island has depth instead of looking like one flat fill. No edge highlights or rim lighting are involved. Turn off for a completely flat look.
+    $description: Liquid Glass depth — a cool translucent body, specular rim light along the top and edges, a soft inner shadow, and the accent wash. Turn off for a flat fill with no highlight.
   - DropShadow: true
     $name: Soft drop shadow
-    $description: Casts a soft shadow beneath the island to lift it off the desktop.
+    $description: Casts a soft diffuse shadow beneath the island so the glass floats above the desktop. The shadow is drawn outside the pane, including when a blur backdrop is on.
   - AccentBloom: 100
     $name: Accent bloom intensity
     $description: 0 to 200. Strength of the soft accent-coloured wash bleeding in from the top of the island. Driven by album art when the accent mode is Auto. Set to 0 to remove it.
@@ -2025,6 +2025,263 @@ inline std::string HeadsUpLabel(const std::vector<Occurrence>& events, int64_t n
 }  // namespace di_ics
 // DI_ICS_ENGINE_END
 
+// DI_GLASS_SHAPE_BEGIN
+// Continuous-corner outline shared by the Direct2D island and the DWM backdrop
+// region. The corner is the standard cubic-plus-arc construction (smoothing
+// 0.6): the curve leaves the straight edge early and meets it with continuous
+// curvature, which is the squircle / superellipse feel of an Apple pill.
+// A corner whose radius already fills the shorter side (a capsule end) drops
+// the smoothing and becomes a quarter circle, so collapsed pills stay stadiums.
+namespace GlassShape {
+
+constexpr float kSmoothing = 0.6f;
+constexpr float kTau = 6.28318530718f;
+
+struct Pt {
+    float x = 0.0f;
+    float y = 0.0f;
+};
+
+struct Corner {
+    float a = 0.0f;
+    float b = 0.0f;
+    float c = 0.0f;
+    float d = 0.0f;
+    float p = 0.0f;
+    float radius = 0.0f;
+    float arc = 0.0f;
+    bool round = false;
+};
+
+struct Cubic {
+    Pt c1;
+    Pt c2;
+    Pt end;
+};
+
+struct CornerPieces {
+    bool live = false;
+    bool inLive = false;
+    Cubic in;
+    bool arcLive = false;
+    Pt arcEnd;
+    float arcRadius = 0.0f;
+    bool outLive = false;
+    Cubic out;
+    Pt end;
+};
+
+inline float Deg(float degrees) {
+    return degrees * 0.01745329252f;
+}
+
+inline Corner MakeCorner(float radius, float smoothing, float budget) {
+    Corner k;
+    if (!(radius > 0.75f) || !(budget > 0.75f)) {
+        return k;
+    }
+    radius = std::min(radius, budget);
+    float s = std::clamp(smoothing, 0.0f, 0.85f);
+    const float maxS = budget / radius - 1.0f;
+    if (maxS <= 0.001f) {
+        s = 0.0f;
+    } else {
+        s = std::min(s, maxS);
+    }
+    const float p = std::min((1.0f + s) * radius, budget);
+    const float arcMeasure = 90.0f * (1.0f - s);
+    const float arc = std::sin(Deg(arcMeasure * 0.5f)) * radius * 1.41421356f;
+    const float angleAlpha = (90.0f - arcMeasure) * 0.5f;
+    const float p3ToP4 = radius * std::tan(Deg(angleAlpha * 0.5f));
+    const float angleBeta = 45.0f * s;
+    const float c = p3ToP4 * std::cos(Deg(angleBeta));
+    const float d = c * std::tan(Deg(angleBeta));
+    float b = (p - arc - c - d) / 3.0f;
+    if (b < 0.0f) {
+        b = 0.0f;
+    }
+    k.a = 2.0f * b;
+    k.b = b;
+    k.c = c;
+    k.d = d;
+    k.p = p;
+    k.radius = radius;
+    k.arc = arc;
+    k.round = true;
+    return k;
+}
+
+inline Pt Add(Pt p, float x, float y) {
+    return Pt{p.x + x, p.y + y};
+}
+
+inline CornerPieces DescribeRel(Pt start, float in1x, float in1y, float in2x, float in2y,
+                                float inEx, float inEy, float arcX, float arcY, float out1x,
+                                float out1y, float out2x, float out2y, float outEx, float outEy,
+                                float arcRadius) {
+    CornerPieces o;
+    o.live = true;
+    o.in.c1 = Add(start, in1x, in1y);
+    o.in.c2 = Add(start, in2x, in2y);
+    o.in.end = Add(start, inEx, inEy);
+    o.inLive = std::fabs(inEx) + std::fabs(inEy) > 0.08f;
+    o.arcEnd = Add(o.in.end, arcX, arcY);
+    o.arcRadius = arcRadius;
+    o.arcLive = std::fabs(arcX) + std::fabs(arcY) > 0.08f && arcRadius > 0.4f;
+    o.out.c1 = Add(o.arcEnd, out1x, out1y);
+    o.out.c2 = Add(o.arcEnd, out2x, out2y);
+    o.out.end = Add(o.arcEnd, outEx, outEy);
+    o.outLive = std::fabs(outEx) + std::fabs(outEy) > 0.08f;
+    o.end = o.out.end;
+    return o;
+}
+
+// Quadrant: 0 top-right, 1 bottom-right, 2 bottom-left, 3 top-left.
+// `start` is the point where the straight edge hands off to the corner.
+inline CornerPieces DescribeCorner(Pt start, int quadrant, const Corner& k) {
+    const float a = k.a, b = k.b, c = k.c, d = k.d, arc = k.arc;
+    switch (quadrant) {
+        case 0:  // top edge -> right edge
+            return DescribeRel(start, a, 0, a + b, 0, a + b + c, d, arc, arc, d, c, d, b + c, d,
+                               a + b + c, k.radius);
+        case 1:  // right edge -> bottom edge
+            return DescribeRel(start, 0, a, 0, a + b, -d, a + b + c, -arc, arc, -c, d, -(b + c), d,
+                               -(a + b + c), d, k.radius);
+        case 2:  // bottom edge -> left edge
+            return DescribeRel(start, -a, 0, -(a + b), 0, -(a + b + c), -d, -arc, -arc, -d, -c, -d,
+                               -(b + c), -d, -(a + b + c), k.radius);
+        default:  // left edge -> top edge
+            return DescribeRel(start, 0, -a, 0, -(a + b), d, -(a + b + c), arc, -arc, c, -d, b + c,
+                               -d, a + b + c, -d, k.radius);
+    }
+}
+
+inline Pt EvalCubic(Pt p0, Pt c1, Pt c2, Pt p3, float t) {
+    const float u = 1.0f - t;
+    const float uu = u * u;
+    const float tt = t * t;
+    return Pt{uu * u * p0.x + 3.0f * uu * t * c1.x + 3.0f * u * tt * c2.x + tt * t * p3.x,
+              uu * u * p0.y + 3.0f * uu * t * c1.y + 3.0f * u * tt * c2.y + tt * t * p3.y};
+}
+
+// Center of the small clockwise arc (y grows downward) through start -> end.
+inline bool SolveClockwiseArc(Pt start, Pt end, float radius, Pt* center, float* a0, float* sweep) {
+    const float vx = end.x - start.x;
+    const float vy = end.y - start.y;
+    const float L = std::sqrt(vx * vx + vy * vy);
+    if (!(L > 1.0e-4f) || !(radius > 0.4f) || L > radius * 2.0f + 0.05f) {
+        return false;
+    }
+    const float half = std::min(L * 0.5f, radius);
+    const float h = std::sqrt(std::max(0.0f, radius * radius - half * half));
+    const float invL = 1.0f / L;
+    const float px = -vy * invL;
+    const float py = vx * invL;
+    const Pt mid{(start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f};
+
+    auto measure = [&](float sign, Pt* outCenter, float* outA0, float* outSweep) {
+        *outCenter = Pt{mid.x + px * h * sign, mid.y + py * h * sign};
+        *outA0 = std::atan2(start.y - outCenter->y, start.x - outCenter->x);
+        float a1 = std::atan2(end.y - outCenter->y, end.x - outCenter->x);
+        float sw = a1 - *outA0;
+        while (sw < 0.0f) sw += kTau;
+        while (sw >= kTau) sw -= kTau;
+        *outSweep = sw;
+    };
+
+    Pt c;
+    float ang = 0.0f, sw = 0.0f;
+    measure(1.0f, &c, &ang, &sw);
+    if (sw > 3.14159265f) {
+        measure(-1.0f, &c, &ang, &sw);
+    }
+    if (sw > 3.14159265f) {
+        return false;
+    }
+    *center = c;
+    *a0 = ang;
+    *sweep = sw;
+    return true;
+}
+
+inline void PushPt(std::vector<Pt>& pts, Pt p) {
+    if (!pts.empty()) {
+        const float dx = pts.back().x - p.x;
+        const float dy = pts.back().y - p.y;
+        if (dx * dx + dy * dy < 0.04f) {
+            return;
+        }
+    }
+    pts.push_back(p);
+}
+
+inline void AppendCorner(std::vector<Pt>& pts, Pt start, int quadrant, const Corner& k) {
+    if (!k.round || k.p < 0.4f) {
+        return;
+    }
+    const CornerPieces pc = DescribeCorner(start, quadrant, k);
+    if (!pc.live) {
+        return;
+    }
+    if (pc.inLive) {
+        for (int i = 1; i <= 5; ++i) {
+            PushPt(pts, EvalCubic(start, pc.in.c1, pc.in.c2, pc.in.end, i / 5.0f));
+        }
+    }
+    const Pt arcStart = pc.inLive ? pc.in.end : start;
+    if (pc.arcLive) {
+        Pt center;
+        float ang = 0.0f, sw = 0.0f;
+        if (SolveClockwiseArc(arcStart, pc.arcEnd, pc.arcRadius, &center, &ang, &sw)) {
+            for (int i = 1; i <= 8; ++i) {
+                const float a = ang + sw * (i / 8.0f);
+                PushPt(pts, Pt{center.x + pc.arcRadius * std::cos(a),
+                               center.y + pc.arcRadius * std::sin(a)});
+            }
+        } else {
+            PushPt(pts, pc.arcEnd);
+        }
+    } else {
+        PushPt(pts, pc.arcEnd);
+    }
+    if (pc.outLive) {
+        for (int i = 1; i <= 5; ++i) {
+            PushPt(pts, EvalCubic(pc.arcEnd, pc.out.c1, pc.out.c2, pc.out.end, i / 5.0f));
+        }
+    } else {
+        PushPt(pts, pc.end);
+    }
+}
+
+// Closed-enough outline in the same coordinates as the rect. The first point is
+// not repeated at the end. `notch` keeps the top edge flat.
+inline std::vector<Pt> BuildOutline(float left, float top, float right, float bottom, float radius,
+                                    bool notch, float smoothing = kSmoothing) {
+    const float budget = std::min(right - left, bottom - top) * 0.5f;
+    const Corner round = MakeCorner(radius, smoothing, budget);
+    const Corner sharp{};
+    const Corner tl = notch ? sharp : round;
+    const Corner tr = notch ? sharp : round;
+    const Corner br = round;
+    const Corner bl = round;
+
+    std::vector<Pt> pts;
+    pts.reserve(96);
+    PushPt(pts, Pt{left + tl.p, top});
+    PushPt(pts, Pt{right - tr.p, top});
+    AppendCorner(pts, Pt{right - tr.p, top}, 0, tr);
+    PushPt(pts, Pt{right, bottom - br.p});
+    AppendCorner(pts, Pt{right, bottom - br.p}, 1, br);
+    PushPt(pts, Pt{left + bl.p, bottom});
+    AppendCorner(pts, Pt{left + bl.p, bottom}, 2, bl);
+    PushPt(pts, Pt{left, top + tl.p});
+    AppendCorner(pts, Pt{left, top + tl.p}, 3, tl);
+    return pts;
+}
+
+}  // namespace GlassShape
+// DI_GLASS_SHAPE_END
+
 namespace {
 
 constexpr wchar_t kWindowClass[] = L"Windhawk.DynamicIslandForWindows";
@@ -2436,10 +2693,11 @@ enum class CalendarAccentMode {
 };
 
 // Curated palettes. These replace the original four (OLED Black, Fluent,
-// Midnight Blue, Deep Purple), which were built for a material that painted a
-// glass highlight along every edge. With the edge lighting gone, a palette has
-// to carry the whole look on flat fills, so each of these is tuned for
-// separation by value alone -- and one is light, which the old set had none of.
+// Midnight Blue, Deep Purple). Separation is still by value — the Liquid Glass
+// rim is a soft white highlight, not a coloured outline — and one palette is
+// light, which the old set had none of. The glass lighting adapts to that
+// luminance (bright rim on dark panes, a quieter rim plus a darker inner
+// shadow on Porcelain).
 //
 // Order is load-bearing: it is persisted as an integer index, so append new
 // entries at the end rather than inserting. Custom must stay last.
@@ -2460,8 +2718,8 @@ enum class ThemePreset {
 // ended up carrying special cases for palette indexes that no longer matched.
 //
 // Secondary text is held at roughly 4.5:1 against its own background in every
-// row, because no edge highlight is left to help muted labels separate from the
-// surface behind them.
+// row. The glass rim is too soft to be what separates a muted label from the
+// surface behind it.
 struct ThemePalette {
     const wchar_t* id;      // value stored in Themes.ThemePreset
     const wchar_t* label;   // right-click menu label
@@ -2651,13 +2909,13 @@ struct Settings {
     bool notificationRespectDnD = true;
 
     // ── Premium material / redesign ──────────────────────────────────────────
-    bool materialDepth = true;      // downward depth shading + accent bloom
+    bool materialDepth = true;      // glass sheen, specular rim, inner shadow, accent bloom
     bool dropShadow = true;         // soft shadow under the island
     float accentBloom = 1.0f;       // 0..2 multiplier on the accent wash
     float textScale = 1.0f;         // independent typography scale (#41)
-    BackdropMaterial backdropMaterial = BackdropMaterial::None;  // #59
-    float backdropTint = 0.55f;     // acrylic tint strength, 0..1
-    float backdropFillAlpha = 0.45f;  // how opaque the pill's own fill stays
+    BackdropMaterial backdropMaterial = BackdropMaterial::Acrylic;  // #59
+    float backdropTint = 0.36f;     // acrylic tint strength, 0..1
+    float backdropFillAlpha = 0.38f;  // how opaque the pill's own fill stays
 
     // ── Clock / date presentation (#61) ──────────────────────────────────────
     bool showSeconds = false;
@@ -5181,7 +5439,7 @@ struct Slot {
     HWND hwnd = nullptr;
     int x = 0, y = 0, w = 0, h = 0;  // last placed rect (screen px)
     int radius = -1;                 // last region corner radius
-    int lift = -1;                   // last region top lift (notch: flat top)
+    int lift = -1;                   // 1 = flat-top notch, 0 = continuous pill (not a pixel offset)
     bool visible = false;
     bool topMost = false;
     int accentState = -1;
@@ -5351,11 +5609,40 @@ void DestroyAll() {
     }
 }
 
-// Clips the window to the pill; `lift` raises the top so a notch pill gets a flat top.
+// Clips the backdrop to the same continuous-corner outline the island fills.
+// `lift` is only a cache key: 1 for a flat-top notch, 0 for a full pill.
+// A round-rect region would either square off the squircle or leave a blurred
+// fringe outside it, so the region is the polygon of that same outline.
+HRGN CreateGlassRegion(int w, int h, int radius, bool notch) {
+    if (w < 2 || h < 2) {
+        return nullptr;
+    }
+    const std::vector<GlassShape::Pt> pts = GlassShape::BuildOutline(
+        0.0f, 0.0f, static_cast<float>(w), static_cast<float>(h),
+        static_cast<float>(std::max(radius, 0)), notch);
+    std::vector<POINT> poly;
+    poly.reserve(pts.size());
+    for (const GlassShape::Pt& p : pts) {
+        POINT g{static_cast<LONG>(std::lround(p.x)), static_cast<LONG>(std::lround(p.y))};
+        if (!poly.empty() && poly.back().x == g.x && poly.back().y == g.y) {
+            continue;
+        }
+        poly.push_back(g);
+    }
+    if (poly.size() < 3) {
+        return CreateRectRgn(0, 0, w + 1, h + 1);
+    }
+    return CreatePolygonRgn(poly.data(), static_cast<int>(poly.size()), WINDING);
+}
+
 void UpdateRegion(Slot& s, int w, int h, int radius, int lift) {
     if (s.radius == radius && s.lift == lift && s.w == w && s.h == h) return;
-    const int diameter = radius * 2;
-    HRGN region = CreateRoundRectRgn(0, -lift, w + 1, h + 1, diameter, diameter);
+    const bool notch = lift != 0;
+    HRGN region = CreateGlassRegion(w, h, radius, notch);
+    if (!region) {
+        const int diameter = std::max(radius, 0) * 2;
+        region = CreateRoundRectRgn(0, notch ? -radius : 0, w + 1, h + 1, diameter, diameter);
+    }
     if (region && SetWindowRgn(s.hwnd, region, FALSE) == 0) {
         DeleteObject(region);  // the system owns it only when SetWindowRgn succeeds
     }
@@ -5446,7 +5733,7 @@ void Sync(HWND island, POINT origin, const D2D1_RECT_F* rects, const float* radi
         }
         int radius = static_cast<int>(std::lround(radii[i])) - inset;
         radius = std::clamp(radius, 0, std::min(w, h) / 2);
-        geom[i] = {x, y, w, h, radius, notch ? radius : 0, true};
+        geom[i] = {x, y, w, h, radius, notch ? 1 : 0, true};
     }
 
     const bool wantTopMost = g_settings.alwaysOnTop;
@@ -14654,6 +14941,22 @@ struct CollapsedLyricLine {
     bool isTitle = false;  // true when this is the media-title fallback, not a lyric line
 };
 
+struct ContentPresence {
+    float opacity = 1.0f;
+    float scale = 1.0f;
+};
+
+// Per-pill fade/scale while the activity inside the glass changes.
+struct PillPresence {
+    IslandKind kind = IslandKind::Idle;
+    bool seen = false;
+    float opacity = 1.0f;
+    float opacityVel = 0.0f;
+    float scaleMix = 1.0f;  // 0 = content just appeared, 1 = settled
+    float scaleMixVel = 0.0f;
+    double lastT = -1.0;
+};
+
 class Renderer {
    public:
     bool Initialize(HWND hwnd) {
@@ -14784,9 +15087,14 @@ class Renderer {
         // True while the island is collapsing to nothing (auto-hide / fullscreen).
         islandHiding_ = primary.width < 1.0f && primary.height < 1.0f && !secondary;
 
-        const float hoverScale = (settings.expandOnHover && ((hover && !gameMetricsPresent) || pinned)) ? 1.025f : 1.0f;
-        const float scale = hoverScale;
-        hoverScale_ = scale;
+        // Hover grow is a short spring, not a snap, so the pill eases the way the
+        // expand/collapse size spring does. The mix is 0..1; 0.01 of snap error
+        // on SpringValue would have been a visible jump on a 2.5% scale.
+        visualMotionSettled_ = true;
+        const float hoverTarget =
+            (settings.expandOnHover && ((hover && !gameMetricsPresent) || pinned)) ? 1.025f : 1.0f;
+        StepHoverScale(hoverTarget, now);
+        const float scale = hoverScale_;
 
 
         if (width >= 2.0f && height >= 2.0f) {
@@ -14853,12 +15161,24 @@ class Renderer {
         }
 
         if (presented) {
+            // Cool the acrylic/blur tint toward a neutral glass. The theme colour
+            // still leads; this only keeps a near-black fill from turning the
+            // frost into a flat ink veil.
+            D2D1_COLOR_F backdropTint = pillBgColor_;
+            if (RelativeLuminance(backdropTint) < 0.45) {
+                backdropTint = MixColor(backdropTint, D2D1::ColorF(0.56f, 0.62f, 0.70f, 1.0f), 0.35f);
+            } else {
+                backdropTint = MixColor(backdropTint, D2D1::ColorF(0.95f, 0.97f, 1.0f, 1.0f), 0.22f);
+            }
+            backdropTint.a = 1.0f;
             DwmBackdrop::Sync(hwnd_, stage.origin, pillRects_, pillRadii_, pillCount_,
-                              settings.notchStyle, settings.backdropMaterial, pillBgColor_,
+                              settings.notchStyle, settings.backdropMaterial, backdropTint,
                               settings.backdropTint);
         }
         return presented;
     }
+
+    bool VisualMotionSettled() const { return visualMotionSettled_; }
 
     void Shutdown() {
         ReleaseCachedResources();
@@ -15649,11 +15969,13 @@ class Renderer {
         }
 
         ComPtr<ID2D1Geometry> geom;
-        if (notch) {
-            ComPtr<ID2D1PathGeometry> path = CreateNotchGeometry(rect, radius);
-            if (path) path.As(&geom);
+        // Pill, notch and the Windows 11 box all share the continuous-corner
+        // outline. A capsule (radius == half the short side) collapses to a
+        // quarter-circle end inside that builder.
+        if (ComPtr<ID2D1PathGeometry> path = CreateContinuousGeometry(rect, radius, notch)) {
+            path.As(&geom);
         }
-        if (!geom) {  // not a notch, or the notch failed: same fallback as before
+        if (!geom) {  // path failed: the old circular corner is the fallback
             ComPtr<ID2D1RoundedRectangleGeometry> rr;
             if (SUCCEEDED(d2dFactory_->CreateRoundedRectangleGeometry(
                     D2D1::RoundedRect(rect, radius, radius), &rr)) && rr) {
@@ -15676,6 +15998,11 @@ class Renderer {
         raisedBrush_.Reset();
         raisedStrongBrush_.Reset();
         depthGrad_ = LinearGradientSlot{};
+        sheenGrad_ = LinearGradientSlot{};
+        scrimGrad_ = LinearGradientSlot{};
+        rimGrad_ = LinearGradientSlot{};
+        rimShadeGrad_ = LinearGradientSlot{};
+        innerGlowGrad_ = LinearGradientSlot{};
         trackGrad_ = LinearGradientSlot{};
         bloomGrad_ = RadialGradientSlot{};
         swapGroupLayer_.Reset();
@@ -15701,7 +16028,7 @@ class Renderer {
         t.raised = WithAlpha(lift, onDark ? 0.085f : 0.062f);
         t.raisedStrong = WithAlpha(lift, onDark ? 0.150f : 0.105f);
         t.hairline = WithAlpha(lift, onDark ? 0.100f : 0.085f);
-        t.shadow = WithAlpha(black, 0.55f);
+        t.shadow = WithAlpha(black, 0.62f);
 
         t.stroke = settings.contourBorderColor;
         t.accent = currentAccent_;
@@ -15716,6 +16043,75 @@ class Renderer {
         material_ = t;
         SetPersistentBrush(raisedBrush_, t.raised);
         SetPersistentBrush(raisedStrongBrush_, t.raisedStrong);
+    }
+
+    void StepHoverScale(float targetScale, double now) {
+        const float targetMix = targetScale > 1.01f ? 1.0f : 0.0f;
+        float dt = 0.016f;
+        if (hoverScaleTime_ >= 0.0) {
+            dt = Clamp(static_cast<float>(now - hoverScaleTime_), 0.001f, 0.050f);
+        }
+        hoverScaleTime_ = now;
+        SpringValue spring;
+        spring.value = hoverMix_;
+        spring.velocity = hoverMixVel_;
+        spring.target = targetMix;
+        spring.Step(dt, 320.0f, 32.0f);
+        hoverMix_ = spring.value;
+        hoverMixVel_ = spring.velocity;
+        hoverScale_ = Clamp(1.0f + 0.025f * hoverMix_, 0.985f, 1.045f);
+        if (std::fabs(hoverMix_ - targetMix) > 0.004f || std::fabs(hoverMixVel_) > 0.02f) {
+            visualMotionSettled_ = false;
+        }
+    }
+
+    ContentPresence AdvanceContentPresence(int slot, IslandKind kind, double now) {
+        PillPresence& motion = presence_[slot];
+        float dt = 0.016f;
+        if (motion.lastT >= 0.0) {
+            dt = Clamp(static_cast<float>(now - motion.lastT), 0.001f, 0.050f);
+        }
+        motion.lastT = now;
+        if (!motion.seen) {
+            motion.seen = true;
+            motion.kind = kind;
+            motion.opacity = 1.0f;
+            motion.opacityVel = 0.0f;
+            motion.scaleMix = 1.0f;
+            motion.scaleMixVel = 0.0f;
+        } else if (motion.kind != kind) {
+            motion.kind = kind;
+            motion.opacity = 0.0f;
+            motion.opacityVel = 0.0f;
+            motion.scaleMix = 0.0f;
+            motion.scaleMixVel = 0.0f;
+        }
+
+        SpringValue opacity;
+        opacity.value = motion.opacity;
+        opacity.velocity = motion.opacityVel;
+        opacity.target = 1.0f;
+        opacity.Step(dt, 240.0f, 28.0f);
+        motion.opacity = opacity.value;
+        motion.opacityVel = opacity.velocity;
+
+        SpringValue scale;
+        scale.value = motion.scaleMix;
+        scale.velocity = motion.scaleMixVel;
+        scale.target = 1.0f;
+        scale.Step(dt, 280.0f, 26.0f);
+        motion.scaleMix = scale.value;
+        motion.scaleMixVel = scale.velocity;
+
+        if (std::fabs(1.0f - motion.opacity) > 0.004f || std::fabs(motion.opacityVel) > 0.02f ||
+            std::fabs(1.0f - motion.scaleMix) > 0.004f || std::fabs(motion.scaleMixVel) > 0.02f) {
+            visualMotionSettled_ = false;
+        }
+
+        ContentPresence out;
+        out.opacity = Clamp(motion.opacity, 0.0f, 1.0f);
+        out.scale = 0.965f + 0.035f * motion.scaleMix;
+        return out;
     }
 
     void DrawPill(const SharedState& state, const Settings& settings, const Activity& activity,
@@ -15765,10 +16161,9 @@ class Renderer {
             redBrush_->SetOpacity(1.0f);
         }
 
-        // No inner highlight ring here. A second bright hairline just inside the
-        // contour read as a light rim tracing the whole island, which is exactly
-        // the edge glow this design drops. The contour stroke alone defines the
-        // silhouette now.
+        // The specular rim lives in DrawPillSurface. Content below fades and
+        // scales on its own spring when the pill changes activity, while the
+        // glass itself keeps the size spring.
 
         D2D1_MATRIX_3X2_F oldTransform;
         target_->GetTransform(&oldTransform);
@@ -15781,17 +16176,32 @@ class Renderer {
         D2D1_RECT_F unscaledRect = D2D1::RectF(pillCenter.x - unW * 0.5f, pillCenter.y - unH * 0.5f, pillCenter.x + unW * 0.5f, pillCenter.y + unH * 0.5f);
 
         // The strip itself draws no content; it fades in while the island opens.
+        // A separate presence spring fades and scales content when the activity
+        // changes (idle -> media, a notification taking the pill, and so on).
         const bool drawContent = contentAlpha > 0.01f;
+        ContentPresence presence{1.0f, 1.0f};
+        if (drawContent) {
+            const int slot = std::max(0, std::min(pillCount_ - 1, 1));
+            presence = AdvanceContentPresence(slot, activity.kind, now);
+        }
+        const float layerOpacity = contentAlpha * presence.opacity;
         ID2D1Layer* stripFadeLayer = nullptr;
-        if (drawContent && contentAlpha < 0.995f) {
+        if (drawContent && layerOpacity < 0.995f) {
             stripFadeLayer = AcquireLayer();
             if (stripFadeLayer) {
                 target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr,
                                                           D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                                                          D2D1::IdentityMatrix(), contentAlpha, nullptr,
+                                                          D2D1::IdentityMatrix(), layerOpacity, nullptr,
                                                           D2D1_LAYER_OPTIONS_NONE),
                                    stripFadeLayer);
             }
+        }
+        D2D1_MATRIX_3X2_F contentXform;
+        target_->GetTransform(&contentXform);
+        const bool scaleContent = drawContent && std::fabs(presence.scale - 1.0f) > 0.0015f;
+        if (scaleContent) {
+            target_->SetTransform(D2D1::Matrix3x2F::Scale(presence.scale, presence.scale, pillCenter) *
+                                  contentXform);
         }
 
         if (drawContent) switch (activity.kind) {
@@ -15852,80 +16262,234 @@ class Renderer {
         if (stripFadeLayer) {
             target_->PopLayer();
         }
+        if (scaleContent) {
+            target_->SetTransform(contentXform);
+        }
 
         target_->SetTransform(oldTransform);
     }
 
-    // A real soft shadow, approximated by stacking concentric rounded shapes
-    // with a quadratic alpha falloff. There is no GPU device here (this renders
-    // to a DC-bound target for UpdateLayeredWindow), so a Gaussian blur effect
-    // is not available -- but the render padding around the pill leaves room to
-    // fake it convincingly and cheaply.
+    // A soft shadow under the glass, approximated by stacked outlines because
+    // this target is a DC-bound bitmap (no Direct2D Gaussian effect). Each ring
+    // is the expanded shape with the pill itself cut out, so a translucent fill
+    // or a live blur behind the island is not muddied by the shadow.
     void DrawSoftShadow(D2D1_RECT_F rect, float radius) {
-        // The island sits on top of the backdrop, so a shadow here would darken the blur.
-        if (!g_settings.dropShadow || g_settings.backdropMaterial != BackdropMaterial::None) {
+        if (!g_settings.dropShadow) {
             return;
         }
 
-        const float spread = Clamp(14.0f * g_settings.sizeScale, 6.0f, kRenderPadY - 4.0f);
+        const float spread = Clamp(16.0f * g_settings.sizeScale, 8.0f, kRenderPadY - 4.0f);
+        // Extra depth below the pane. The top still grows, so every ring contains
+        // the pill — a ring that started below the top edge would paint shadow
+        // back onto the glass when the hole is cut out.
         const float yOffset = spread * 0.35f;
-        constexpr int kSteps = 7;
+        constexpr int kSteps = 8;
 
         ID2D1SolidColorBrush* brush = AcquireBrush(material_.shadow);
         if (!brush) {
             return;
         }
 
+        const bool notch = g_settings.notchStyle;
+        ComPtr<ID2D1Geometry> inner = GetShapeGeometry(rect, radius, notch);
+
         for (int i = kSteps; i >= 1; --i) {
             const float t = static_cast<float>(i) / static_cast<float>(kSteps);
             const float grow = spread * t;
-            // Quadratic falloff keeps the core dense and the outer edge feathered.
-            const float alpha = material_.shadow.a * (1.0f - t) * (1.0f - t) * 0.55f * settingsOpacity_;
+            // Quadratic falloff: dense near the pane, feathered at the edge.
+            const float alpha = material_.shadow.a * (1.0f - t) * (1.0f - t) * 0.42f * settingsOpacity_;
             if (alpha <= 0.002f) {
                 continue;
             }
             brush->SetOpacity(alpha);
 
             const D2D1_RECT_F shadowRect = D2D1::RectF(
-                rect.left - grow, rect.top - grow * 0.55f + yOffset,
+                rect.left - grow, rect.top - grow * 0.55f,
                 rect.right + grow, rect.bottom + grow + yOffset);
-            FillIslandShape(shadowRect, radius + grow, g_settings.w11Style,
-                            g_settings.notchStyle, brush);
+            ComPtr<ID2D1Geometry> outer = GetShapeGeometry(shadowRect, radius + grow, notch);
+            bool drewHole = false;
+            if (outer && inner) {
+                ID2D1Geometry* parts[2] = {outer.Get(), inner.Get()};
+                ComPtr<ID2D1GeometryGroup> group;
+                if (SUCCEEDED(d2dFactory_->CreateGeometryGroup(D2D1_FILL_MODE_ALTERNATE, parts, 2,
+                                                               &group)) &&
+                    group) {
+                    target_->FillGeometry(group.Get(), brush);
+                    drewHole = true;
+                }
+            }
+            if (!drewHole) {
+                FillIslandShape(shadowRect, radius + grow, g_settings.w11Style, notch, brush);
+            }
         }
         brush->SetOpacity(1.0f);
     }
 
-    // Vertical depth shading. This used to open with a white sheen across the
-    // top, which on a dark island read as a lit strip along the upper edge --
-    // the same edge-glow look the rest of this design removes. What is left is
-    // a single downward shade that grounds the surface without lighting any
-    // edge: neutral at the top, gradually deeper toward the bottom.
-    void FillSurfaceDepth(D2D1_RECT_F rect, float radius, bool strong) {
+    D2D1_COLOR_F GlassHighlight() const {
+        // Slightly cool, so the catch-light reads as glass rather than a white sticker.
+        return material_.onDark ? D2D1::ColorF(0.88f, 0.93f, 1.0f, 1.0f)
+                                : D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+
+    // Light across the top of the pane. The gradient ends partway down and then
+    // clamps to clear, so the middle of the pill — where the text sits — stays open.
+    void DrawGlassSheen(D2D1_RECT_F rect, float radius, float strength) {
+        const float h = rect.bottom - rect.top;
+        if (h <= 2.0f || strength <= 0.001f) {
+            return;
+        }
+        const D2D1_COLOR_F hi = GlassHighlight();
+        const D2D1_GRADIENT_STOP stops[2] = {
+            {0.0f, WithAlpha(hi, 1.0f)},
+            {1.0f, WithAlpha(hi, 0.0f)},
+        };
+        const float reach = h * (material_.onDark ? 0.46f : 0.34f);
+        ID2D1LinearGradientBrush* brush = UseLinearGradient(
+            sheenGrad_, stops, 2, D2D1::Point2F(rect.left, rect.top),
+            D2D1::Point2F(rect.left, rect.top + reach));
+        if (!brush) {
+            return;
+        }
+        brush->SetOpacity(Clamp(strength * settingsOpacity_, 0.0f, 1.0f));
+        FillIslandShape(rect, radius, g_settings.w11Style, g_settings.notchStyle, brush);
+        brush->SetOpacity(1.0f);
+    }
+
+    // Faint darkening along the lower interior, the inner shadow of a thick pane.
+    void DrawGlassInnerShadow(D2D1_RECT_F rect, float radius) {
         const float h = rect.bottom - rect.top;
         if (h <= 2.0f) {
             return;
         }
-
-        // Light backgrounds need less of it: the same alpha over near-white
-        // turns into a visible grey wash rather than subtle depth.
-        const float botA = (strong ? 0.085f : 0.060f) *
-                           (material_.onDark ? 1.0f : 0.55f) * settingsOpacity_;
-
-        // Stops are constant; `botA` is applied as brush opacity (identical result,
-        // since every stop alpha was just a multiple of botA). One brush forever.
-        static const D2D1_GRADIENT_STOP kStops[3] = {
-            {0.0f,  D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f)},
-            {0.45f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.25f)},
-            {1.0f,  D2D1::ColorF(0.0f, 0.0f, 0.0f, 1.0f)},
+        static const D2D1_GRADIENT_STOP kStops[2] = {
+            {0.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f)},
+            {1.0f, D2D1::ColorF(0.0f, 0.0f, 0.0f, 1.0f)},
         };
         ID2D1LinearGradientBrush* brush = UseLinearGradient(
-            depthGrad_, kStops, 3,
-            D2D1::Point2F(rect.left, rect.top), D2D1::Point2F(rect.left, rect.bottom));
+            depthGrad_, kStops, 2, D2D1::Point2F(rect.left, rect.top + h * 0.58f),
+            D2D1::Point2F(rect.left, rect.bottom));
         if (!brush) {
             return;
         }
-        brush->SetOpacity(Clamp(botA, 0.0f, 1.0f));
+        const float peak = (material_.onDark ? 0.26f : 0.12f) * settingsOpacity_;
+        brush->SetOpacity(Clamp(peak, 0.0f, 1.0f));
         FillIslandShape(rect, radius, g_settings.w11Style, g_settings.notchStyle, brush);
+        brush->SetOpacity(1.0f);
+    }
+
+    // A soft band behind the content so type stays legible on a busy blur.
+    // Stronger when a real backdrop is showing through; a whisper on an opaque fill.
+    void DrawGlassScrim(D2D1_RECT_F rect, float radius, const Settings& settings) {
+        const float h = rect.bottom - rect.top;
+        if (h <= 2.0f) {
+            return;
+        }
+        const bool liveBackdrop = settings.backdropMaterial != BackdropMaterial::None;
+        const D2D1_COLOR_F ink = material_.onDark ? D2D1::ColorF(0.0f, 0.0f, 0.0f, 1.0f)
+                                                  : D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f);
+        const D2D1_GRADIENT_STOP stops[4] = {
+            {0.00f, WithAlpha(ink, 0.0f)},
+            {0.22f, WithAlpha(ink, 1.0f)},
+            {0.78f, WithAlpha(ink, 1.0f)},
+            {1.00f, WithAlpha(ink, 0.0f)},
+        };
+        ID2D1LinearGradientBrush* brush = UseLinearGradient(
+            scrimGrad_, stops, 4, D2D1::Point2F(rect.left, rect.top),
+            D2D1::Point2F(rect.left, rect.bottom));
+        if (!brush) {
+            return;
+        }
+        const float peak = liveBackdrop ? (material_.onDark ? 0.20f : 0.14f)
+                                        : (material_.onDark ? 0.05f : 0.07f);
+        brush->SetOpacity(Clamp(peak * settingsOpacity_, 0.0f, 1.0f));
+        FillIslandShape(rect, radius, settings.w11Style, settings.notchStyle, brush);
+        brush->SetOpacity(1.0f);
+    }
+
+    // Soft rim light. Two strokes (a wide faint one and a tighter core) plus an
+    // inset top glow, so the edge reads as light on glass rather than a 1px border.
+    void DrawSpecularRim(D2D1_RECT_F rect, float radius, const Settings& settings) {
+        const float w = rect.right - rect.left;
+        const float h = rect.bottom - rect.top;
+        if (w < 4.0f || h < 4.0f) {
+            return;
+        }
+
+        const bool outline = settings.contourBorderMode != ContourBorderMode::Borderless &&
+                             settings.contourBorderEnabled;
+        // Borderless drops the outer stroke. A little inner glow stays, because
+        // that is the thickness of the pane rather than an outline.
+        const float rimScale = outline ? 1.0f : 0.0f;
+
+        D2D1_COLOR_F hi = GlassHighlight();
+        if (outline && settings.contourBorderMode == ContourBorderMode::Auto && currentAccent_.a > 0.0f) {
+            hi = MixColor(hi, currentAccent_, 0.62f);
+        } else if (outline) {
+            const D2D1_COLOR_F edge = settings.contourBorderColor;
+            const float chroma = std::max(edge.r, std::max(edge.g, edge.b)) -
+                                 std::min(edge.r, std::min(edge.g, edge.b));
+            hi = MixColor(hi, edge, Clamp(0.12f + chroma, 0.12f, 0.55f));
+        }
+        hi.a = 1.0f;
+
+        if (rimScale > 0.0f) {
+            const D2D1_GRADIENT_STOP stops[5] = {
+                {0.00f, WithAlpha(hi, 1.00f)},
+                {0.14f, WithAlpha(hi, 0.42f)},
+                {0.40f, WithAlpha(hi, 0.06f)},
+                {0.72f, WithAlpha(hi, 0.05f)},
+                {1.00f, WithAlpha(hi, 0.55f)},
+            };
+            if (ID2D1LinearGradientBrush* rim = UseLinearGradient(
+                    rimGrad_, stops, 5, D2D1::Point2F(rect.left, rect.top),
+                    D2D1::Point2F(rect.left, rect.bottom))) {
+                const float strength = (material_.onDark ? 0.62f : 0.36f) * rimScale * settingsOpacity_;
+                const float baseW = std::max(1.15f, 1.00f * settings.sizeScale);
+                const float widths[2] = {baseW * 2.5f, baseW * 0.80f};
+                const float alphas[2] = {0.30f, 1.0f};
+                for (int i = 0; i < 2; ++i) {
+                    rim->SetOpacity(Clamp(strength * alphas[i], 0.0f, 1.0f));
+                    DrawIslandShape(rect, radius, settings.w11Style, settings.notchStyle, rim, widths[i]);
+                }
+                rim->SetOpacity(1.0f);
+            }
+        }
+
+        const float inset = std::max(1.15f, 0.80f * settings.sizeScale);
+        const D2D1_RECT_F inner = D2D1::RectF(rect.left + inset, rect.top + inset, rect.right - inset,
+                                              rect.bottom - inset);
+        if (inner.right - inner.left > 4.0f && inner.bottom - inner.top > 4.0f) {
+            const D2D1_GRADIENT_STOP glowStops[2] = {
+                {0.0f, WithAlpha(hi, 1.0f)},
+                {1.0f, WithAlpha(hi, 0.0f)},
+            };
+            const float innerH = inner.bottom - inner.top;
+            if (ID2D1LinearGradientBrush* glow = UseLinearGradient(
+                    innerGlowGrad_, glowStops, 2, D2D1::Point2F(inner.left, inner.top),
+                    D2D1::Point2F(inner.left, inner.top + innerH * 0.30f))) {
+                const float glowStrength = (outline ? 1.0f : 0.55f) * (material_.onDark ? 0.42f : 0.26f);
+                glow->SetOpacity(Clamp(glowStrength * settingsOpacity_, 0.0f, 1.0f));
+                DrawIslandShape(inner, std::max(0.0f, radius - inset), settings.w11Style,
+                                settings.notchStyle, glow, std::max(1.0f, 0.70f * settings.sizeScale));
+                glow->SetOpacity(1.0f);
+            }
+        }
+
+        if (!material_.onDark && rimScale > 0.0f) {
+            const D2D1_GRADIENT_STOP shade[3] = {
+                {0.00f, D2D1::ColorF(0.10f, 0.14f, 0.18f, 0.0f)},
+                {0.55f, D2D1::ColorF(0.10f, 0.14f, 0.18f, 0.35f)},
+                {1.00f, D2D1::ColorF(0.10f, 0.14f, 0.18f, 1.0f)},
+            };
+            if (ID2D1LinearGradientBrush* edge = UseLinearGradient(
+                    rimShadeGrad_, shade, 3, D2D1::Point2F(rect.left, rect.top),
+                    D2D1::Point2F(rect.left, rect.bottom))) {
+                edge->SetOpacity(Clamp(0.22f * rimScale * settingsOpacity_, 0.0f, 1.0f));
+                DrawIslandShape(rect, radius, settings.w11Style, settings.notchStyle, edge,
+                                std::max(1.05f, 0.90f * settings.sizeScale));
+                edge->SetOpacity(1.0f);
+            }
+        }
     }
 
     // A wide, very soft accent wash bled in from the top of the surface. Driven
@@ -15962,15 +16526,35 @@ class Renderer {
     // Rounded inner card used by every dashboard, so panels across the media,
     // calendar, weather, hardware and file-tray surfaces match exactly.
     //
-    // Fill only, no outline. Each card used to also get a hairline ring, and six
-    // of those side by side in the hardware grid turned into a mesh of bright
-    // edges competing with the content. The fill alpha in BuildMaterialTokens
-    // was raised to carry the separation on its own.
+    // Fill, plus a short top sheen. No hairline: six outlined cards in the
+    // hardware grid read as a mesh. The sheen is the same highlight as the
+    // island, just quieter, so a card feels like a pane sitting on the glass.
     void DrawCard(D2D1_RECT_F rect, float radius, bool active = false) {
         ID2D1SolidColorBrush* fill = active ? raisedStrongBrush_.Get() : raisedBrush_.Get();
         if (fill) {
             target_->FillRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), fill);
         }
+        if (!g_settings.materialDepth) {
+            return;
+        }
+        const float h = rect.bottom - rect.top;
+        if (h < 8.0f) {
+            return;
+        }
+        const D2D1_COLOR_F hi = GlassHighlight();
+        const D2D1_GRADIENT_STOP stops[2] = {
+            {0.0f, WithAlpha(hi, 1.0f)},
+            {1.0f, WithAlpha(hi, 0.0f)},
+        };
+        ID2D1LinearGradientBrush* sheen = UseLinearGradient(
+            sheenGrad_, stops, 2, D2D1::Point2F(rect.left, rect.top),
+            D2D1::Point2F(rect.left, rect.top + h * 0.42f));
+        if (!sheen) {
+            return;
+        }
+        sheen->SetOpacity(Clamp((material_.onDark ? 0.10f : 0.16f) * settingsOpacity_, 0.0f, 1.0f));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), sheen);
+        sheen->SetOpacity(1.0f);
     }
 
     // Accent-filled progress track shared by the scrubber, volume, battery and
@@ -16035,35 +16619,64 @@ class Renderer {
         }
     }
 
-    ComPtr<ID2D1PathGeometry> CreateNotchGeometry(D2D1_RECT_F rect, float radius) {
-        ComPtr<ID2D1PathGeometry> geom;
-        if (FAILED(d2dFactory_->CreatePathGeometry(&geom))) return nullptr;
-
-        ComPtr<ID2D1GeometrySink> sink;
-        if (FAILED(geom->Open(&sink))) return nullptr;
-
-        float r = std::min({radius, (rect.right - rect.left) * 0.5f, (rect.bottom - rect.top) * 0.5f});
-        if (r < 0.0f) r = 0.0f;
-
-        sink->BeginFigure(D2D1::Point2F(rect.left, rect.top), D2D1_FIGURE_BEGIN_FILLED);
-        sink->AddLine(D2D1::Point2F(rect.right, rect.top));
-        sink->AddLine(D2D1::Point2F(rect.right, rect.bottom - r));
-        if (r > 0.0f) {
-            sink->AddArc(D2D1::ArcSegment(
-                D2D1::Point2F(rect.right - r, rect.bottom),
-                D2D1::SizeF(r, r), 0.0f,
-                D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
-            sink->AddLine(D2D1::Point2F(rect.left + r, rect.bottom));
-            sink->AddArc(D2D1::ArcSegment(
-                D2D1::Point2F(rect.left, rect.bottom - r),
-                D2D1::SizeF(r, r), 0.0f,
-                D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
-        } else {
-            sink->AddLine(D2D1::Point2F(rect.left, rect.bottom));
+    ComPtr<ID2D1PathGeometry> CreateContinuousGeometry(D2D1_RECT_F rect, float radius, bool notch) {
+        const float w = rect.right - rect.left;
+        const float h = rect.bottom - rect.top;
+        if (w < 1.0f || h < 1.0f) {
+            return nullptr;
         }
-        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-        sink->Close();
 
+        ComPtr<ID2D1PathGeometry> geom;
+        if (FAILED(d2dFactory_->CreatePathGeometry(&geom)) || !geom) {
+            return nullptr;
+        }
+        ComPtr<ID2D1GeometrySink> sink;
+        if (FAILED(geom->Open(&sink)) || !sink) {
+            return nullptr;
+        }
+        sink->SetFillMode(D2D1_FILL_MODE_WINDING);
+
+        const float budget = std::min(w, h) * 0.5f;
+        const GlassShape::Corner round = GlassShape::MakeCorner(std::max(0.0f, radius), GlassShape::kSmoothing, budget);
+        const GlassShape::Corner sharp{};
+        const GlassShape::Corner tl = notch ? sharp : round;
+        const GlassShape::Corner tr = notch ? sharp : round;
+        const GlassShape::Corner br = round;
+        const GlassShape::Corner bl = round;
+
+        auto emit = [&](GlassShape::Pt start, int quadrant, const GlassShape::Corner& corner) {
+            if (!corner.round || corner.p < 0.4f) {
+                return;
+            }
+            const GlassShape::CornerPieces pc = GlassShape::DescribeCorner(start, quadrant, corner);
+            auto to = [](GlassShape::Pt p) { return D2D1::Point2F(p.x, p.y); };
+            if (pc.inLive) {
+                sink->AddBezier(D2D1::BezierSegment(to(pc.in.c1), to(pc.in.c2), to(pc.in.end)));
+            }
+            if (pc.arcLive) {
+                sink->AddArc(D2D1::ArcSegment(to(pc.arcEnd), D2D1::SizeF(pc.arcRadius, pc.arcRadius), 0.0f,
+                                              D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+            } else {
+                sink->AddLine(to(pc.arcEnd));
+            }
+            if (pc.outLive) {
+                sink->AddBezier(D2D1::BezierSegment(to(pc.out.c1), to(pc.out.c2), to(pc.out.end)));
+            }
+        };
+
+        sink->BeginFigure(D2D1::Point2F(rect.left + tl.p, rect.top), D2D1_FIGURE_BEGIN_FILLED);
+        sink->AddLine(D2D1::Point2F(rect.right - tr.p, rect.top));
+        emit(GlassShape::Pt{rect.right - tr.p, rect.top}, 0, tr);
+        sink->AddLine(D2D1::Point2F(rect.right, rect.bottom - br.p));
+        emit(GlassShape::Pt{rect.right, rect.bottom - br.p}, 1, br);
+        sink->AddLine(D2D1::Point2F(rect.left + bl.p, rect.bottom));
+        emit(GlassShape::Pt{rect.left + bl.p, rect.bottom}, 2, bl);
+        sink->AddLine(D2D1::Point2F(rect.left, rect.top + tl.p));
+        emit(GlassShape::Pt{rect.left, rect.top + tl.p}, 3, tl);
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        if (FAILED(sink->Close())) {
+            return nullptr;
+        }
         return geom;
     }
 
@@ -16072,34 +16685,31 @@ class Renderer {
     }
 
     void FillIslandShape(D2D1_RECT_F rect, float radius, bool w11Style, bool notchStyle, ID2D1Brush* brush) {
+        (void)w11Style;
         if (!brush) return;
-        if (notchStyle) {
-            ComPtr<ID2D1Geometry> geom = GetShapeGeometry(rect, radius, true);
-            if (geom) {
-                target_->FillGeometry(geom.Get(), brush);
-                return;
-            }
+        if (ComPtr<ID2D1Geometry> geom = GetShapeGeometry(rect, radius, notchStyle)) {
+            target_->FillGeometry(geom.Get(), brush);
+            return;
         }
         target_->FillRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), brush);
     }
 
     void DrawIslandShape(D2D1_RECT_F rect, float radius, bool w11Style, bool notchStyle, ID2D1Brush* brush, float strokeWidth) {
+        (void)w11Style;
         if (!brush) return;
-        if (notchStyle) {
-            auto geom = CreateNotchGeometry(rect, radius);
-            if (geom) {
-                target_->DrawGeometry(geom.Get(), brush, strokeWidth);
-                return;
-            }
+        if (ComPtr<ID2D1Geometry> geom = GetShapeGeometry(rect, radius, notchStyle)) {
+            target_->DrawGeometry(geom.Get(), brush, strokeWidth);
+            return;
         }
         target_->DrawRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), brush, strokeWidth);
     }
 
-    // The island's material, composed bottom-up:
-    //   tint scrim -> base fill -> depth shading -> accent bloom -> contour
-    // Each layer is individually subtle; together they give the pill depth
-    // instead of the flat single-fill look it had before. Deliberately absent:
-    // any bright rim, hairline or sheen tracing the island's edge.
+    // The island's material, bottom to top:
+    //   optional tint -> cool glass fill -> sheen -> inner shadow -> content scrim
+    //   -> accent bloom -> specular rim
+    // Live blur/acrylic is the DWM window underneath (see DwmBackdrop). With that
+    // off, the same lighting is painted on an opaque fill so the pane still reads
+    // as glass. Depth shading off skips the lighting and keeps a plain contour.
     void DrawPillSurface(D2D1_RECT_F rect, float radius, IslandKind kind, const Settings& settings) {
         // The dark tint scrim exists to deepen an opaque background. With a real
         // backdrop enabled it would just mud up the blur, so it is skipped.
@@ -16107,13 +16717,19 @@ class Renderer {
             FillIslandShape(rect, radius, settings.w11Style, settings.notchStyle, tintBrush_.Get());
         }
 
-        // Blur / acrylic and tint come from the DWM window below (see DwmBackdrop);
-        // only the fill is drawn here.
-
-        // User-defined pill background color. The authored alpha is combined
-        // with the global pill transparency, so a plain 6-digit hex behaves
-        // exactly as before (alpha 1.0) while #RRGGBBAA stays translucent.
+        // User-defined pill background. The authored alpha is combined with the
+        // global pill transparency, so a plain 6-digit hex stays opaque while
+        // #RRGGBBAA stays translucent. Depth shading lifts a near-black theme
+        // toward a cool charcoal so the body is smoked glass, not flat ink.
         D2D1_COLOR_F bg = pillBgColor_;
+        const float authoredA = bg.a;
+        if (settings.materialDepth) {
+            const float coolMix = material_.onDark ? 0.16f : 0.06f;
+            const D2D1_COLOR_F cool = material_.onDark ? D2D1::ColorF(0.62f, 0.68f, 0.76f, 1.0f)
+                                                       : D2D1::ColorF(0.94f, 0.97f, 1.0f, 1.0f);
+            bg = MixColor(bg, cool, coolMix);
+            bg.a = authoredA;
+        }
         bg.a = Clamp(bg.a * settingsOpacity_, 0.0f, 1.0f);
         if (settings.backdropMaterial != BackdropMaterial::None) {
             // An opaque fill would hide the backdrop, so cap it.
@@ -16124,17 +16740,17 @@ class Renderer {
         }
 
         if (settings.materialDepth) {
-            FillSurfaceDepth(rect, radius, kind == IslandKind::Media || kind == IslandKind::Idle);
+            DrawGlassSheen(rect, radius, material_.onDark ? 0.20f : 0.26f);
+            DrawGlassInnerShadow(rect, radius);
+            DrawGlassScrim(rect, radius, settings);
 
-            // Media leans on the album-art accent; other surfaces get a whisper
-            // of it so the whole UI still feels connected to what is playing.
-            const float bloom = (kind == IslandKind::Media) ? 0.115f
-                                : (kind == IslandKind::Idle) ? 0.055f
-                                                             : 0.075f;
+            // Kept quiet so the album-art wash tints the glass without painting over it.
+            const float bloom = (kind == IslandKind::Media) ? 0.070f
+                                : (kind == IslandKind::Idle) ? 0.035f
+                                                             : 0.045f;
             FillAccentBloom(rect, radius, bloom * settings.accentBloom);
-        }
-
-        if (settings.contourBorderMode != ContourBorderMode::Borderless && settings.contourBorderEnabled) {
+            DrawSpecularRim(rect, radius, settings);
+        } else if (settings.contourBorderMode != ContourBorderMode::Borderless && settings.contourBorderEnabled) {
             D2D1_COLOR_F borderColor = settings.contourBorderColor;
             float strokeWidth = settings.w11Style ? 1.0f : 0.8f;
 
@@ -18648,9 +19264,9 @@ class Renderer {
         const float pct = known ? Clamp(percent / 100.0f, 0.0f, 1.0f) : 0.0f;
         const D2D1_COLOR_F tint = known ? LoadStateColor(pct) : material_.accent;
 
-        // Fill only. This card used to carry a hairline border *and* a
-        // metric-coloured ring on top of it -- two bright outlines per card,
-        // four cards across, which is the edge lighting this design drops.
+        // Fill plus the shared card sheen. A hairline border and a metric-coloured
+        // ring on every card turned the hardware grid into a mesh of outlines.
+        // The specular rim belongs to the island, not to each card.
         DrawCard(rect, radius);
 
         ComPtr<ID2D1SolidColorBrush> glyphBrush;
@@ -24039,6 +24655,11 @@ class Renderer {
     double lyricsWaveformFadeTime_ = -1.0;
     double lyricsLastDrawn_ = -1.0;  // last frame the lyrics tab was painted
     float  hoverScale_ = 1.0f;       // pill scale set by Render(); gives the resting expanded size
+    float  hoverMix_ = 0.0f;         // 0 resting, 1 hovered; spring lives in this unit
+    float  hoverMixVel_ = 0.0f;
+    double hoverScaleTime_ = -1.0;
+    bool   visualMotionSettled_ = true;
+    PillPresence presence_[2]{};
     float  islandSizeLastW_ = 0.0f;  // island resize tracking (see DrawMedia)
     float  islandSizeLastH_ = 0.0f;
     double islandSizeMovedAt_ = -1e9;
@@ -24167,6 +24788,11 @@ class Renderer {
     ComPtr<ID2D1SolidColorBrush> raisedBrush_;        // DrawCard fill
     ComPtr<ID2D1SolidColorBrush> raisedStrongBrush_;  // active card, badges, tracks
     LinearGradientSlot depthGrad_;
+    LinearGradientSlot sheenGrad_;
+    LinearGradientSlot scrimGrad_;
+    LinearGradientSlot rimGrad_;
+    LinearGradientSlot rimShadeGrad_;
+    LinearGradientSlot innerGlowGrad_;
     LinearGradientSlot trackGrad_;
     RadialGradientSlot bloomGrad_;
     ShapeEntry shapeCache_[kShapeCacheSize];
@@ -27025,24 +27651,27 @@ DWORD WINAPI RenderThreadProc(void*) {
         }
 
         const float speed = g_settings.animationSpeed;
-        float widthStiffness = 280.0f * styleStiffnessMult;
-        float widthDamping = 24.0f * styleDampingMult;
+        // Default style is an iOS spring: damping ratio ~0.83 on the way open
+        // (a small settle) and ~1.0 on the way closed (no bounce). Smooth,
+        // Bouncy and Snappy still scale these, so those presets keep their character.
+        float widthStiffness = 340.0f * styleStiffnessMult;
+        float widthDamping = 32.0f * styleDampingMult;
         if (targetWidth > widthSpring.value) {
-            widthStiffness = 380.0f * styleStiffnessMult;
-            widthDamping = 26.0f * styleDampingMult;
+            widthStiffness = 420.0f * styleStiffnessMult;
+            widthDamping = 34.0f * styleDampingMult;
         } else if (targetWidth < widthSpring.value) {
-            widthStiffness = 200.0f * styleStiffnessMult;
-            widthDamping = 28.0f * styleDampingMult;
+            widthStiffness = 280.0f * styleStiffnessMult;
+            widthDamping = 34.0f * styleDampingMult;
         }
 
-        float heightStiffness = 280.0f * styleStiffnessMult;
-        float heightDamping = 24.0f * styleDampingMult;
+        float heightStiffness = 340.0f * styleStiffnessMult;
+        float heightDamping = 32.0f * styleDampingMult;
         if (targetHeight > heightSpring.value) {
-            heightStiffness = 380.0f * styleStiffnessMult;
-            heightDamping = 26.0f * styleDampingMult;
+            heightStiffness = 420.0f * styleStiffnessMult;
+            heightDamping = 34.0f * styleDampingMult;
         } else if (targetHeight < heightSpring.value) {
-            heightStiffness = 200.0f * styleStiffnessMult;
-            heightDamping = 28.0f * styleDampingMult;
+            heightStiffness = 280.0f * styleStiffnessMult;
+            heightDamping = 34.0f * styleDampingMult;
         }
 
         widthSpring.Step(dt * speed, widthStiffness, widthDamping);
@@ -27329,6 +27958,12 @@ DWORD WINAPI RenderThreadProc(void*) {
         if (ctrlHoverCT != prevCtrlHoverCT) {
             needsRender = true;
             prevCtrlHoverCT = ctrlHoverCT;
+        }
+
+        // Hover scale and content fade/scale keep painting until their springs settle.
+        // The flag is written during Render, so this reads last frame's result.
+        if (!renderer.VisualMotionSettled()) {
+            needsRender = true;
         }
 
         if (needsRender) {

@@ -99,8 +99,8 @@ Tweak the mod easily from the **Windhawk settings panel**:
 - **Shortcuts:** Customize your keyboard shortcuts, including the instant hide/unhide toggle (Default: `Ctrl+Alt+D`).
 - **Style:** Choose the classic iPhone Pill look, macOS Notch, or modern Windows 11 style.
 - **Themes & Colors:** Choose built-in presets (with matching borders), set custom palette colors, or let album art dynamically tint the island. Hex colors accept an alpha channel (`#RRGGBBAA`) for a translucent island with crisp text.
-- **Depth & Material:** Toggle the layered depth shading, the specular glass edge, and the soft drop shadow, and dial the album-art accent bloom from 0 to 200%.
-- **Backdrop Material:** Turn on real Windows blur or frosted acrylic behind the island, then set how much of it shows through. Requires Windows 10 1803 or newer (on older builds the island just stays opaque) and Windows' **Transparency effects** turned on, see the note below.
+- **Depth & Material:** Liquid Glass depth is on by default: a cool translucent body, a soft specular rim, an inner shadow, and a diffuse drop shadow under the pane. Dial the album-art accent bloom from 0 to 200%, or turn depth shading off for a flat fill.
+- **Backdrop Material:** Frosted acrylic is the default, so the desktop blurs through the glass. Plain blur is available too. Set how much of the island's own tint stays on top of it. Requires Windows 10 1803 or newer (on older builds the glass highlights stay and the live blur is skipped) and Windows' **Transparency effects** turned on, see the note below.
 - **Language:** Pick from 12 languages, or let the island follow your Windows display language.
 - **Clock & Date:** Choose 12- or 24-hour time, show seconds, promote the date above the time, and set a custom date pattern — CJK forms like `yyyy年MM月dd日` work as typed.
 - **File Tray:** Enable the shelf, then drag files onto the island to park them. Click a row to open it; right-click the island to clear it. Files are only referenced, never copied or moved.
@@ -157,7 +157,7 @@ Found a bug? Have a cool feature idea? We want to hear from you! Please drop an 
 ## 🙌 Shoutouts
 
 - **[Himanshu (devcode90)](https://github.com/devcode90)**: Original author of Dynamic Island for Windows.
-- **[Geneustace Wicaksono (SentientPlatypus)](https://github.com/SentientPlatypus)**: Google Calendar fork. Events from a private iCal address on the calendar tab, and an upcoming-event heads-up on the collapsed island.
+- **[Geneustace Wicaksono (SentientPlatypus)](https://github.com/SentientPlatypus)**: Google Calendar fork. Events from a private iCal address on the calendar tab, and an upcoming-event heads-up on the collapsed island. Liquid Glass restyle of the island: frosted acrylic by default, a specular rim and inner shadow, continuous corners, and an iOS-like expand spring.
 - **[Sarthak Singh (sarthakaksh)](https://github.com/sarthakaksh)**: Major feature overhaul including smoothing animations, strip mode, lyrics for songs, song recognition (Shazam),  quick lookup, Cross-Source Media Switching, the right-click focus timer, hover clock, robust media controls, zero-CPU instant hide shortcut, Bluetooth battery integration, image clipboard thumbnails, and full-screen autohide fixes.
 - **[ciizerr](https://github.com/ciizerr)**: Massive thanks for fixing UI alignments, smoothing out the dashboard sizing, and polishing the calendar and weather tabs.
 - **[ChrisSch-dev @GitHub](https://github.com/ChrisSch-dev)**: Added album title support, word wrapping for weather descriptions, sleep resume fixes, and various performance/movement stability improvements.
