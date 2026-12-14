@@ -4,6 +4,16 @@ All notable changes, enhancements, and bug fixes for **Dynamic Island for Window
 
 ---
 
+## [1.4.0-gcal.3]
+
+The notch is drawn as Liquid Glass instead of a flat vertical gradient.
+
+The pane is a signed distance field: a rounded rectangle, or a capsule when the radius already fills the short side, with a flat top in notch style. A second pill is combined with a polynomial smooth-min, so the two shapes melt together instead of being rebuilt as a mesh. The desktop under the overlay is captured with Desktop Duplication (`IDXGIOutputDuplication`) after the island and its acrylic helper are excluded from capture (`WDA_EXCLUDEFROMCAPTURE`), copied into a small region, and halved through a 4-tap mip chain. A pixel shader samples that chain, bends the lookup along the field gradient near the edge, splits the red and blue samples for a fringe, and adds a bright rim. The bitmap is composited in Direct2D under the existing content. Partial redraws grow by the blur and refraction margin so a bent edge is not clipped.
+
+Expand, collapse, the hover grow, content fades, and the album-cover morph use the same semi-implicit spring: position and velocity are kept, and a new target mid-flight does not pop. Smooth is critically damped. Default is critically-ish (a little life on the way open, critical on the way closed).
+
+If capture is unavailable — Windows older than 10 2004, no D3D11 device, or another app already duplicating the display — the island keeps the DWM acrylic frost, the specular rim, and a thin chromatic edge, and does not pretend to refract. While capture is on, the island is invisible to screenshots and to other capture APIs, because that is what keeps the glass from sampling itself.
+
 ## [1.4.0-gcal.2]
 
 The island is restyled in Apple's Liquid Glass language. Behavior is unchanged: the same modules, hit targets, themes, and settings still work.
