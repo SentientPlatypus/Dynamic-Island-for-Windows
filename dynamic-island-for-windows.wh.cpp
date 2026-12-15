@@ -2,7 +2,7 @@
 // @id              dynamic-island-for-windows-gcal
 // @name            Dynamic Island for Windows (Google Calendar)
 // @description     A living, breathing pill overlay inspired by iPhone's Dynamic Island, with Google Calendar events from a private iCal link. Reacts to media, downloads, clipboard, battery, and more.
-// @version         1.4.0-gcal.4
+// @version         1.4.0-gcal.5
 // @author          Himanshu
 // @github          https://github.com/SentientPlatypus
 // @include         windhawk.exe
@@ -668,6 +668,7 @@ We love community contributions! To ensure high-quality updates, please follow t
 #include <dxgi1_2.h>
 #include <d3dcompiler.h>
 #include <dwrite.h>
+#include <dwrite_1.h>
 #include <wincodec.h>
 #include <shcore.h>
 #include <windowsx.h>
@@ -6215,25 +6216,31 @@ public:
 
     bool Blit(ID2D1RenderTarget* target) {
         if (!ready_ || !target || outW_ < 1 || outH_ < 1 || pixels_.empty()) return false;
-        const D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(outW_), static_cast<UINT32>(outH_));
         const UINT pitch = static_cast<UINT>(outW_ * 4);
-        if (!bitmap_ || bmpW_ != outW_ || bmpH_ != outH_) {
+        // One bitmap for the largest glass output. The spring changes the output
+        // size every frame while the island expands, and recreating the D2D
+        // bitmap on each of those frames stalled the render thread.
+        if (!bitmap_ || bitmapTarget_ != target) {
             bitmap_.Reset();
             const D2D1_BITMAP_PROPERTIES props = D2D1::BitmapProperties(
                 D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-            if (FAILED(target->CreateBitmap(size, pixels_.data(), pitch, props, &bitmap_)) || !bitmap_) {
+            const D2D1_SIZE_U size = D2D1::SizeU(static_cast<UINT32>(kAllocW), static_cast<UINT32>(kAllocH));
+            if (FAILED(target->CreateBitmap(size, nullptr, 0, props, &bitmap_)) || !bitmap_) {
                 return false;
             }
-            bmpW_ = outW_;
-            bmpH_ = outH_;
-        } else if (FAILED(bitmap_->CopyFromMemory(nullptr, pixels_.data(), pitch))) {
+            bitmapTarget_ = target;
+        }
+        const D2D1_RECT_U dst = D2D1::RectU(0, 0, static_cast<UINT32>(outW_), static_cast<UINT32>(outH_));
+        if (FAILED(bitmap_->CopyFromMemory(&dst, pixels_.data(), pitch))) {
             bitmap_.Reset();
+            bitmapTarget_ = nullptr;
             return false;
         }
         const D2D1_RECT_F dest = D2D1::RectF(static_cast<float>(outLeft_), static_cast<float>(outTop_),
                                              static_cast<float>(outLeft_ + outW_),
                                              static_cast<float>(outTop_ + outH_));
-        target->DrawBitmap(bitmap_.Get(), dest, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+        const D2D1_RECT_F src = D2D1::RectF(0.0f, 0.0f, static_cast<float>(outW_), static_cast<float>(outH_));
+        target->DrawBitmap(bitmap_.Get(), dest, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, src);
         return true;
     }
 
@@ -6248,7 +6255,7 @@ public:
         ready_ = false;
         hasMips_ = false;
         bitmap_.Reset();
-        bmpW_ = bmpH_ = 0;
+        bitmapTarget_ = nullptr;
         for (int i = 0; i < kMips; ++i) {
             mipSrv_[i].Reset();
             mipRtv_[i].Reset();
@@ -6571,9 +6578,13 @@ float4 main(float4 pos : SV_Position) : SV_Target {
     float2 capSize = max(p4.zw, float2(1.0, 1.0));
     float2 uv = (screen - p4.xy) / capSize;
     float lens = edgeLens(d, p0.y, p2.w);
-    float chroma = p0.z;
+    // No chromatic split: the R/B offset read as a blue/red fringe on the rim.
+    float chroma = 0.0;
     float depth = saturate(-d / 36.0);
-    float lod = lerp(0.15, 4.2, depth);
+    // Stronger frost: the interior samples a higher mip than before (was
+    // 0.15..4.2), and the edge stays a touch softer too. Mip sampling cost is
+    // the same regardless of level.
+    float lod = lerp(1.6, 5.0, depth);
     float3 col;
     col.r = sampleLod(uv + g * (lens + chroma) / capSize, lod).r;
     col.g = sampleLod(uv + g * lens / capSize, lod).g;
@@ -6584,7 +6595,7 @@ float4 main(float4 pos : SV_Position) : SV_Target {
     float top = saturate(-g.y);
     float bottom = saturate(g.y);
     float rimMask = 0.28 + 1.05 * top + 0.40 * bottom;
-    float3 rimCol = float3(0.90, 0.96, 1.0) * rim * rimMask;
+    float3 rimCol = float3(1.0, 1.0, 1.0) * rim * rimMask;
     float innerX = d + rimW * 1.35;
     float inner = exp(-(innerX * innerX) / (rimW * rimW));
     rimCol += float3(1.0, 1.0, 1.0) * inner * 0.16 * top;
@@ -6842,7 +6853,8 @@ float4 main(float4 pos : SV_Position) : SV_Target {
         }
         cb.p0[0] = LiquidGlass::kSminBase * std::max(0.75f, sizeScale);
         cb.p0[1] = 12.0f * scale;
-        cb.p0[2] = 1.65f * std::min(scale, 1.6f);
+        cb.p0[2] = 0.0f;  // chromatic fringe disabled for neutral glass
+        (void)scale;
         cb.p0[3] = 2.15f * std::min(scale, 1.5f);
         cb.p1[0] = tintR;
         cb.p1[1] = tintG;
@@ -6936,7 +6948,7 @@ float4 main(float4 pos : SV_Position) : SV_Target {
     int mipValidW_[kMips] = {};
     int mipValidH_[kMips] = {};
     int outLeft_ = 0, outTop_ = 0, outW_ = 0, outH_ = 0;
-    int bmpW_ = 0, bmpH_ = 0;
+    ID2D1RenderTarget* bitmapTarget_ = nullptr;
     bool shaders_ = false;
     bool targets_ = false;
     bool hasMips_ = false;
@@ -12086,7 +12098,7 @@ private:
     LONG refs_ = 1;
 };
 
-// Owned by the render thread.
+// Owned by the volume bind worker thread (render thread only checks g_endpointVolume for null).
 ComPtr<IMMDeviceEnumerator> g_volumeEnumerator;
 ComPtr<IAudioEndpointVolume> g_endpointVolume;
 VolumeNotifyClient* g_volumeNotifyClient = nullptr;
@@ -12177,6 +12189,38 @@ void BindVolumeEndpoint() {
     } else if (g_endpointVolume) {
         g_endpointVolume->UnregisterControlChangeNotify(g_volumeNotifyClient);
         g_endpointVolume.Reset();
+    }
+}
+
+
+// Binding the default audio endpoint talks to the audio service over COM. On the
+// render thread (STA) that call has been seen blocking for ~10 s per attempt when
+// the endpoint cannot be bound, and a failed bind is retried about once a second,
+// which froze the island at ~0.1 fps, including while it expanded or collapsed.
+// The bind now runs on its own MTA worker so the render thread never waits on it.
+HANDLE g_volumeBindEvent = nullptr;
+HANDLE g_volumeBindThread = nullptr;
+
+DWORD WINAPI VolumeBindThreadProc(void*) {
+    const HRESULT hrCo = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    HANDLE waits[2] = {g_stopEvent, g_volumeBindEvent};
+    for (;;) {
+        const DWORD w = WaitForMultipleObjects(g_volumeBindEvent ? 2 : 1, waits, FALSE, INFINITE);
+        if (w != WAIT_OBJECT_0 + 1) break;
+        BindVolumeEndpoint();
+        // A device change that arrived while binding set the stale flag again.
+        if (g_volumeEndpointStale.load() && g_volumeBindEvent) SetEvent(g_volumeBindEvent);
+    }
+    if (SUCCEEDED(hrCo)) CoUninitialize();
+    return 0;
+}
+
+void RequestVolumeBind() {
+    if (!g_volumeEndpointStale.load()) return;
+    if (g_volumeBindThread && g_volumeBindEvent) {
+        SetEvent(g_volumeBindEvent);
+    } else {
+        BindVolumeEndpoint();
     }
 }
 
@@ -16077,6 +16121,69 @@ struct PillPresence {
     double lastT = -1.0;
 };
 
+
+// Apple-like type. Prefer SF Pro when the user installed it, then Inter, then
+// Segoe UI Variable. Nothing is downloaded. An explicit Themes.FontFamily wins.
+static bool FontFamilyInstalled(IDWriteFactory* factory, const wchar_t* name) {
+    if (!factory || !name) return false;
+    ComPtr<IDWriteFontCollection> fonts;
+    if (FAILED(factory->GetSystemFontCollection(&fonts, FALSE)) || !fonts) return false;
+    UINT32 index = 0;
+    BOOL found = FALSE;
+    return SUCCEEDED(fonts->FindFamilyName(name, &index, &found)) && found;
+}
+
+struct AppleFontChoice {
+    const wchar_t* display = L"Segoe UI Variable Display";
+    const wchar_t* text = L"Segoe UI Variable Text";
+    const wchar_t* small = L"Segoe UI Variable Small";
+};
+
+static const AppleFontChoice& ResolveAppleFont(IDWriteFactory* factory) {
+    static AppleFontChoice choice;
+    static IDWriteFactory* resolvedFor = nullptr;
+    if (resolvedFor == factory && factory) return choice;
+    resolvedFor = factory;
+    if (FontFamilyInstalled(factory, L"SF Pro Display") || FontFamilyInstalled(factory, L"SF Pro Text")) {
+        const bool display = FontFamilyInstalled(factory, L"SF Pro Display");
+        const bool text = FontFamilyInstalled(factory, L"SF Pro Text");
+        choice.display = display ? L"SF Pro Display" : L"SF Pro Text";
+        choice.text = text ? L"SF Pro Text" : L"SF Pro Display";
+        choice.small = choice.text;
+    } else if (FontFamilyInstalled(factory, L"Inter")) {
+        choice.display = choice.text = choice.small = L"Inter";
+    } else {
+        choice = AppleFontChoice{};
+        if (!FontFamilyInstalled(factory, L"Segoe UI Variable Text")) choice.text = choice.display;
+        if (!FontFamilyInstalled(factory, L"Segoe UI Variable Small")) choice.small = choice.text;
+    }
+    Wh_Log(L"Font: using %s (display) / %s (text)", choice.display, choice.text);
+    return choice;
+}
+
+static const wchar_t* UiDisplayFamily(IDWriteFactory* factory, const std::wstring& userFamily) {
+    return userFamily.empty() ? ResolveAppleFont(factory).display : userFamily.c_str();
+}
+static const wchar_t* UiSmallFamily(IDWriteFactory* factory, const std::wstring& userFamily) {
+    return userFamily.empty() ? ResolveAppleFont(factory).small : userFamily.c_str();
+}
+
+// Slightly tighter tracking, about -1.2% of the em, the way SF tightens text.
+static void ApplyAppleTracking(IDWriteTextLayout* layout) {
+    if (!layout) return;
+    ComPtr<IDWriteTextLayout1> layout1;
+    if (FAILED(layout->QueryInterface(__uuidof(IDWriteTextLayout1),
+                                      reinterpret_cast<void**>(layout1.GetAddressOf()))) ||
+        !layout1) {
+        return;
+    }
+    float size = 13.0f;
+    layout1->GetFontSize(0, &size);
+    const float tighten = -0.012f * (size > 0.0f ? size : 13.0f);
+    const DWRITE_TEXT_RANGE all = {0, UINT32_MAX};
+    layout1->SetCharacterSpacing(0.0f, tighten, 0.0f, all);
+}
+
 class Renderer {
    public:
     bool Initialize(HWND hwnd) {
@@ -16269,10 +16376,11 @@ class Renderer {
             if (hasSecondary) pushShape(secondaryRect);
 
             D2D1_COLOR_F tint = pillBgColor_;
+            // Neutral glass: lift a near-black theme toward grey, not blue-grey.
             if (material_.onDark) {
-                tint = MixColor(tint, D2D1::ColorF(0.62f, 0.68f, 0.76f, 1.0f), 0.22f);
+                tint = MixColor(tint, D2D1::ColorF(0.66f, 0.66f, 0.66f, 1.0f), 0.22f);
             } else {
-                tint = MixColor(tint, D2D1::ColorF(0.94f, 0.97f, 1.0f, 1.0f), 0.12f);
+                tint = MixColor(tint, D2D1::ColorF(0.97f, 0.97f, 0.97f, 1.0f), 0.12f);
             }
             const float veil = material_.onDark ? 0.10f : 0.04f;
             liquidFrameReady_ = liquid_.Prepare(hwnd_, stage.origin, pixelWidth, pixelHeight, shapes, shapeCount,
@@ -16339,9 +16447,9 @@ class Renderer {
             // frost into a flat ink veil.
             D2D1_COLOR_F backdropTint = pillBgColor_;
             if (RelativeLuminance(backdropTint) < 0.45) {
-                backdropTint = MixColor(backdropTint, D2D1::ColorF(0.56f, 0.62f, 0.70f, 1.0f), 0.35f);
+                backdropTint = MixColor(backdropTint, D2D1::ColorF(0.62f, 0.62f, 0.62f, 1.0f), 0.35f);
             } else {
-                backdropTint = MixColor(backdropTint, D2D1::ColorF(0.95f, 0.97f, 1.0f, 1.0f), 0.22f);
+                backdropTint = MixColor(backdropTint, D2D1::ColorF(0.97f, 0.97f, 0.97f, 1.0f), 0.22f);
             }
             backdropTint.a = 1.0f;
             // A live refractive capture already contains the frost. The DWM acrylic
@@ -16567,7 +16675,7 @@ class Renderer {
             ComPtr<IDWriteTextLayout> layout;
             // Effectively unbounded wrap width: the idle formats are NO_WRAP, and
             // we want the natural advance, not a wrapped block.
-            if (SUCCEEDED(dwriteFactory_->CreateTextLayout(
+            if (SUCCEEDED(CreateTrackedLayout(
                     text.c_str(), static_cast<UINT32>(text.size()), fmt,
                     4096.0f, IdleStripLayout::kHeight, &layout)) &&
                 layout) {
@@ -16584,11 +16692,85 @@ class Renderer {
         return width;
     }
 
+    // DrawTextW cannot apply character spacing, so text is drawn through a
+    // cached IDWriteTextLayout with Apple-like tracking. The cache is keyed by
+    // text, format, box size and the format's alignment, so steady frames do
+    // not reshape text.
+    struct TrackedTextKey {
+        std::wstring text;
+        IDWriteTextFormat* format = nullptr;
+        int w = 0, h = 0;
+        int align = 0, para = 0, wrap = 0, trim = 0;
+        bool operator==(const TrackedTextKey& o) const {
+            return format == o.format && w == o.w && h == o.h && align == o.align &&
+                   para == o.para && wrap == o.wrap && trim == o.trim && text == o.text;
+        }
+    };
+    struct TrackedTextKeyHash {
+        size_t operator()(const TrackedTextKey& k) const {
+            size_t h = std::hash<std::wstring>()(k.text);
+            h ^= reinterpret_cast<size_t>(k.format) + 0x9e3779b9 + (h << 6) + (h >> 2);
+            h ^= static_cast<size_t>(k.w * 31 + k.h) + 0x9e3779b9 + (h << 6) + (h >> 2);
+            return h;
+        }
+    };
+    std::unordered_map<TrackedTextKey, ComPtr<IDWriteTextLayout>, TrackedTextKeyHash> trackedTextCache_;
+
+    void DrawTrackedText(const WCHAR* text, UINT32 length, IDWriteTextFormat* format,
+                         const D2D1_RECT_F& rect, ID2D1Brush* brush,
+                         D2D1_DRAW_TEXT_OPTIONS options,
+                         DWRITE_MEASURING_MODE measuring = DWRITE_MEASURING_MODE_NATURAL) {
+        (void)measuring;
+        if (!target_ || !format || !dwriteFactory_ || !text || length == 0) {
+            return;
+        }
+        TrackedTextKey key;
+        key.text.assign(text, length);
+        key.format = format;
+        key.w = static_cast<int>(std::lround(std::max(1.0f, rect.right - rect.left) * 4.0f));
+        key.h = static_cast<int>(std::lround(std::max(1.0f, rect.bottom - rect.top) * 4.0f));
+        key.align = static_cast<int>(format->GetTextAlignment());
+        key.para = static_cast<int>(format->GetParagraphAlignment());
+        key.wrap = static_cast<int>(format->GetWordWrapping());
+        DWRITE_TRIMMING trimming = {};
+        ComPtr<IDWriteInlineObject> trimmingSign;
+        format->GetTrimming(&trimming, &trimmingSign);
+        key.trim = static_cast<int>(trimming.granularity);
+        IDWriteTextLayout* layout = nullptr;
+        auto it = trackedTextCache_.find(key);
+        if (it != trackedTextCache_.end()) {
+            layout = it->second.Get();
+        } else {
+            if (trackedTextCache_.size() > 256) trackedTextCache_.clear();
+            ComPtr<IDWriteTextLayout> created;
+            if (FAILED(dwriteFactory_->CreateTextLayout(text, length, format,
+                                                        std::max(1.0f, rect.right - rect.left),
+                                                        std::max(1.0f, rect.bottom - rect.top),
+                                                        &created)) || !created) {
+                target_->DrawTextW(text, length, format, rect, brush, options, measuring);
+                return;
+            }
+            ApplyAppleTracking(created.Get());
+            layout = created.Get();
+            trackedTextCache_.emplace(std::move(key), std::move(created));
+        }
+        target_->DrawTextLayout(D2D1::Point2F(rect.left, rect.top), layout, brush, options);
+    }
+
+    HRESULT CreateTrackedLayout(const WCHAR* text, UINT32 length, IDWriteTextFormat* format,
+                                FLOAT width, FLOAT height, IDWriteTextLayout** layout) {
+        const HRESULT hr = dwriteFactory_->CreateTextLayout(text, length, format, width, height, layout);
+        if (SUCCEEDED(hr) && layout && *layout) {
+            ApplyAppleTracking(*layout);
+        }
+        return hr;
+    }
+
     float MeasureTextWidth(const std::wstring& text, IDWriteTextFormat* fmt) {
         float width = 0.0f;
         if (fmt && dwriteFactory_ && !text.empty()) {
             ComPtr<IDWriteTextLayout> layout;
-            if (SUCCEEDED(dwriteFactory_->CreateTextLayout(
+            if (SUCCEEDED(CreateTrackedLayout(
                     text.c_str(), static_cast<UINT32>(text.size()), fmt,
                     4096.0f, IdleStripLayout::kHeight, &layout)) &&
                 layout) {
@@ -16716,8 +16898,9 @@ class Renderer {
         timeDashboardFormat_ = nullptr;
         dateDashboardFormat_ = nullptr;
 
-        const wchar_t* defaultDisplay = L"Segoe UI Variable Display";
-        const wchar_t* defaultSmall = L"Segoe UI Variable Small";
+        const AppleFontChoice& apple = ResolveAppleFont(dwriteFactory_.Get());
+        const wchar_t* defaultDisplay = apple.display;
+        const wchar_t* defaultSmall = apple.small;
         const wchar_t* mainFamily = fontFamily.empty() ? defaultDisplay : fontFamily.c_str();
         const wchar_t* smallFamily = fontFamily.empty() ? defaultSmall : fontFamily.c_str();
 
@@ -16746,25 +16929,25 @@ class Renderer {
                      DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
                      DWRITE_FONT_STRETCH_NORMAL, 11.0f * ts, smallTextFormat_);
         createFormat(mainFamily, defaultDisplay,
-                     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                     DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                      DWRITE_FONT_STRETCH_NORMAL, 18.0f * ts, clockFormat_);
         createFormat(mainFamily, defaultDisplay,
-                     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                     DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                      DWRITE_FONT_STRETCH_NORMAL, 12.0f * ts, boldTextFormat_);
         createFormat(mainFamily, defaultDisplay,
-                     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                     DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                      DWRITE_FONT_STRETCH_NORMAL, 42.0f * ts, hugeTextFormat_);
         createFormat(mainFamily, defaultDisplay,
                      DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                      DWRITE_FONT_STRETCH_NORMAL, 13.0f * ts, idleTextFormat_);
         createFormat(mainFamily, defaultDisplay,
-                     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                     DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                      DWRITE_FONT_STRETCH_NORMAL, 63.0f * ts, calDayLargeFormat_);
         createFormat(mainFamily, defaultDisplay,
-                     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                     DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                      DWRITE_FONT_STRETCH_NORMAL, 14.4f * ts, calGridFormat_);
         createFormat(mainFamily, defaultDisplay,
-                     DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                     DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                      DWRITE_FONT_STRETCH_NORMAL, 56.0f * ts, timeDashboardFormat_);
         createFormat(mainFamily, defaultDisplay,
                      DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
@@ -17323,7 +17506,7 @@ class Renderer {
         const PillGeom geom = LayoutPill(rect, scale, settings);
         rect = geom.rect;
         const float radius = geom.radius;
-        const float w = rect.right - rect.left;
+        [[maybe_unused]] const float w = rect.right - rect.left;
         const float h = rect.bottom - rect.top;
 
         // Strip mode: content fades in as the island grows out of the strip.
@@ -17522,7 +17705,7 @@ class Renderer {
 
     D2D1_COLOR_F GlassHighlight() const {
         // Slightly cool, so the catch-light reads as glass rather than a white sticker.
-        return material_.onDark ? D2D1::ColorF(0.88f, 0.93f, 1.0f, 1.0f)
+        return material_.onDark ? D2D1::ColorF(0.94f, 0.94f, 0.94f, 1.0f)
                                 : D2D1::ColorF(1.0f, 1.0f, 1.0f, 1.0f);
     }
 
@@ -17905,8 +18088,8 @@ class Renderer {
     void DrawChromaticFringe(D2D1_RECT_F rect, float radius, const Settings& settings) {
         const float shift = std::max(0.8f, 1.05f * settings.sizeScale);
         const float stroke = std::max(1.0f, 0.85f * settings.sizeScale);
-        const D2D1_COLOR_F red = D2D1::ColorF(1.0f, 0.28f, 0.38f, 0.55f * settingsOpacity_);
-        const D2D1_COLOR_F cyan = D2D1::ColorF(0.35f, 0.82f, 1.0f, 0.45f * settingsOpacity_);
+        const D2D1_COLOR_F red = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.28f * settingsOpacity_);
+        const D2D1_COLOR_F cyan = D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.22f * settingsOpacity_);
         if (ID2D1SolidColorBrush* brush = AcquireBrush(red)) {
             const D2D1_RECT_F shifted = D2D1::RectF(rect.left + shift, rect.top + shift * 0.35f,
                                                     rect.right + shift, rect.bottom + shift * 0.35f);
@@ -17929,10 +18112,8 @@ class Renderer {
                 liquidBlitDone_ = liquid_.Blit(target_.Get());
             }
             if (liquidBlitDone_) {
-                const float bloom = (kind == IslandKind::Media) ? 0.045f
-                                    : (kind == IslandKind::Idle) ? 0.022f
-                                                                 : 0.030f;
-                FillAccentBloom(rect, radius, bloom * settings.accentBloom);
+                // No accent bloom: the auto accent is cyan, and its wash from the
+                // top read as a blue gradient over the glass.
                 return;
             }
         }
@@ -17951,8 +18132,8 @@ class Renderer {
         const float authoredA = bg.a;
         if (settings.materialDepth) {
             const float coolMix = material_.onDark ? 0.16f : 0.06f;
-            const D2D1_COLOR_F cool = material_.onDark ? D2D1::ColorF(0.62f, 0.68f, 0.76f, 1.0f)
-                                                       : D2D1::ColorF(0.94f, 0.97f, 1.0f, 1.0f);
+            const D2D1_COLOR_F cool = material_.onDark ? D2D1::ColorF(0.66f, 0.66f, 0.66f, 1.0f)
+                                                       : D2D1::ColorF(0.97f, 0.97f, 0.97f, 1.0f);
             bg = MixColor(bg, cool, coolMix);
             bg.a = authoredA;
         }
@@ -17974,10 +18155,7 @@ class Renderer {
             DrawGlassScrim(rect, radius, settings);
 
             // Kept quiet so the album-art wash tints the glass without painting over it.
-            const float bloom = (kind == IslandKind::Media) ? 0.070f
-                                : (kind == IslandKind::Idle) ? 0.035f
-                                                             : 0.045f;
-            FillAccentBloom(rect, radius, bloom * settings.accentBloom);
+            // Accent bloom removed so the glass stays neutral.
             DrawSpecularRim(rect, radius, settings);
             if (liveBackdrop) {
                 DrawChromaticFringe(rect, radius, settings);
@@ -18056,12 +18234,8 @@ class Renderer {
         if (boldTextFormat_ && accent) {
             boldTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             boldTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            target_->DrawTextW(calendarCachedMonthName_.c_str(),
-                               static_cast<UINT32>(calendarCachedMonthName_.size()),
-                               boldTextFormat_.Get(),
-                               D2D1::RectF(header.left, header.top, dayRect.left - 4.0f * scale,
-                                           header.top + 22.0f * scale),
-                               accent, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(calendarCachedMonthName_.c_str(), static_cast<UINT32>(calendarCachedMonthName_.size()), boldTextFormat_.Get(), D2D1::RectF(header.left, header.top, dayRect.left - 4.0f * scale,
+                                           header.top + 22.0f * scale), accent, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             boldTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             boldTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         }
@@ -18069,12 +18243,8 @@ class Renderer {
         if (smallTextFormat_) {
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            target_->DrawTextW(calendarCachedWeekdayName_.c_str(),
-                               static_cast<UINT32>(calendarCachedWeekdayName_.size()),
-                               smallTextFormat_.Get(),
-                               D2D1::RectF(header.left, header.top + 20.0f * scale, dayRect.left - 4.0f * scale,
-                                           header.bottom),
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(calendarCachedWeekdayName_.c_str(), static_cast<UINT32>(calendarCachedWeekdayName_.size()), smallTextFormat_.Get(), D2D1::RectF(header.left, header.top + 20.0f * scale, dayRect.left - 4.0f * scale,
+                                           header.bottom), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
         }
@@ -18082,9 +18252,7 @@ class Renderer {
         wchar_t dayStr[16] = {};
         swprintf_s(dayStr, L"%d", local.wDay);
         textBrush_->SetOpacity(0.97f);
-        target_->DrawTextW(dayStr, static_cast<UINT32>(wcslen(dayStr)),
-                           hugeTextFormat_ ? hugeTextFormat_.Get() : boldTextFormat_.Get(),
-                           dayRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(dayStr, static_cast<UINT32>(wcslen(dayStr)), hugeTextFormat_ ? hugeTextFormat_.Get() : boldTextFormat_.Get(), dayRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         ComPtr<ID2D1SolidColorBrush> hrBrush;
         if (SUCCEEDED(target_->CreateSolidColorBrush(
@@ -18106,9 +18274,7 @@ class Renderer {
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                 const wchar_t* quiet = L"Nothing coming up";
-                target_->DrawTextW(quiet, static_cast<UINT32>(wcslen(quiet)), smallTextFormat_.Get(),
-                                   D2D1::RectF(card.left + pad, listTop, card.right - pad, listBottom),
-                                   mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(quiet, static_cast<UINT32>(wcslen(quiet)), smallTextFormat_.Get(), D2D1::RectF(card.left + pad, listTop, card.right - pad, listBottom), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             }
         } else if (accent) {
@@ -18132,9 +18298,7 @@ class Renderer {
                 if (smallTextFormat_) {
                     smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                     smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-                    target_->DrawTextW(when.c_str(), static_cast<UINT32>(when.size()), smallTextFormat_.Get(),
-                                       D2D1::RectF(row.left, row.top, row.left + timeW, row.bottom),
-                                       accent, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                    DrawTrackedText(when.c_str(), static_cast<UINT32>(when.size()), smallTextFormat_.Get(), D2D1::RectF(row.left, row.top, row.left + timeW, row.bottom), accent, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                     smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
                 }
                 std::wstring title = ev->summary;
@@ -18145,9 +18309,7 @@ class Renderer {
                 textBrush_->SetOpacity(0.92f);
                 if (textFormat_) {
                     textFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-                    target_->DrawTextW(title.c_str(), static_cast<UINT32>(title.size()), textFormat_.Get(),
-                                       D2D1::RectF(row.left + timeW, row.top, row.right, row.bottom),
-                                       textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                    DrawTrackedText(title.c_str(), static_cast<UINT32>(title.size()), textFormat_.Get(), D2D1::RectF(row.left + timeW, row.top, row.right, row.bottom), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                     textFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
                 }
             }
@@ -18242,12 +18404,8 @@ class Renderer {
         // 85, so any long month name clipped -- and month names are exactly the
         // strings that get long once localized.
         if (boldTextFormat_) {
-            target_->DrawTextW(calendarCachedMonthName_.c_str(),
-                               static_cast<UINT32>(calendarCachedMonthName_.size()),
-                               boldTextFormat_.Get(),
-                               D2D1::RectF(hero.left + 3.0f * scale, hero.top + 6.0f * scale,
-                                           hero.right - 3.0f * scale, hero.top + 22.0f * scale),
-                               accent.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(calendarCachedMonthName_.c_str(), static_cast<UINT32>(calendarCachedMonthName_.size()), boldTextFormat_.Get(), D2D1::RectF(hero.left + 3.0f * scale, hero.top + 6.0f * scale,
+                                           hero.right - 3.0f * scale, hero.top + 22.0f * scale), accent.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         }
 
         wchar_t yearStr[16] = {};
@@ -18256,10 +18414,8 @@ class Renderer {
         if (smallTextFormat_) {
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            target_->DrawTextW(yearStr, static_cast<UINT32>(wcslen(yearStr)), smallTextFormat_.Get(),
-                               D2D1::RectF(hero.left, hero.top + 21.0f * scale,
-                                           hero.right, hero.top + 36.0f * scale),
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(yearStr, static_cast<UINT32>(wcslen(yearStr)), smallTextFormat_.Get(), D2D1::RectF(hero.left, hero.top + 21.0f * scale,
+                                           hero.right, hero.top + 36.0f * scale), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
         }
@@ -18267,20 +18423,13 @@ class Renderer {
         wchar_t dayStr[16] = {};
         swprintf_s(dayStr, L"%d", local.wDay);
         textBrush_->SetOpacity(0.97f);
-        target_->DrawTextW(dayStr, static_cast<UINT32>(wcslen(dayStr)),
-                           calDayLargeFormat_ ? calDayLargeFormat_.Get() : hugeTextFormat_.Get(),
-                           D2D1::RectF(hero.left, hero.top + 34.0f * scale,
-                                       hero.right, hero.bottom - 26.0f * scale),
-                           textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+        DrawTrackedText(dayStr, static_cast<UINT32>(wcslen(dayStr)), calDayLargeFormat_ ? calDayLargeFormat_.Get() : hugeTextFormat_.Get(), D2D1::RectF(hero.left, hero.top + 34.0f * scale,
+                                       hero.right, hero.bottom - 26.0f * scale), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
 
         mutedBrush_->SetOpacity(0.70f);
         if (boldTextFormat_) {
-            target_->DrawTextW(calendarCachedWeekdayName_.c_str(),
-                               static_cast<UINT32>(calendarCachedWeekdayName_.size()),
-                               boldTextFormat_.Get(),
-                               D2D1::RectF(hero.left + 4.0f * scale, hero.bottom - 24.0f * scale,
-                                           hero.right - 4.0f * scale, hero.bottom - 6.0f * scale),
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(calendarCachedWeekdayName_.c_str(), static_cast<UINT32>(calendarCachedWeekdayName_.size()), boldTextFormat_.Get(), D2D1::RectF(hero.left + 4.0f * scale, hero.bottom - 24.0f * scale,
+                                           hero.right - 4.0f * scale, hero.bottom - 6.0f * scale), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         }
         }
 
@@ -18311,8 +18460,7 @@ class Renderer {
             const D2D1_RECT_F cell = D2D1::RectF(gridStart + i * colW, gridTop,
                                                  gridStart + (i + 1) * colW, gridTop + headerH);
             const std::wstring& initial = calendarCachedInitials_[(firstDay + i) % 7];
-            target_->DrawTextW(initial.c_str(), static_cast<UINT32>(initial.size()), gridFmt, cell,
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(initial.c_str(), static_cast<UINT32>(initial.size()), gridFmt, cell, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
 
         // Hairline under the weekday headers.
@@ -18353,18 +18501,15 @@ class Renderer {
                 // primary text colour at full strength rather than the 0.85 the
                 // other days use.
                 textBrush_->SetOpacity(1.0f);
-                target_->DrawTextW(dayText.c_str(), static_cast<UINT32>(dayText.size()), gridFmt,
-                                   textCell, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(dayText.c_str(), static_cast<UINT32>(dayText.size()), gridFmt, textCell, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             } else if (weekday == 0 || weekday == 6) {
                 // Weekends recede instead of taking the accent, leaving today as
                 // the only accented thing in the grid.
                 mutedBrush_->SetOpacity(0.62f);
-                target_->DrawTextW(dayText.c_str(), static_cast<UINT32>(dayText.size()), gridFmt,
-                                   textCell, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(dayText.c_str(), static_cast<UINT32>(dayText.size()), gridFmt, textCell, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             } else {
                 textBrush_->SetOpacity(0.88f);
-                target_->DrawTextW(dayText.c_str(), static_cast<UINT32>(dayText.size()), gridFmt,
-                                   textCell, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(dayText.c_str(), static_cast<UINT32>(dayText.size()), gridFmt, textCell, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             }
 
             if (hasEvent && accent) {
@@ -18718,9 +18863,7 @@ class Renderer {
         textBrush_->SetOpacity(0.55f);
         if (smallTextFormat_) {
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-            target_->DrawTextW(city.c_str(), static_cast<UINT32>(city.length()), smallTextFormat_.Get(),
-                               D2D1::RectF(heroLeft, rect.top + 26.0f * scale, heroRight, rect.top + 44.0f * scale),
-                               textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(city.c_str(), static_cast<UINT32>(city.length()), smallTextFormat_.Get(), D2D1::RectF(heroLeft, rect.top + 26.0f * scale, heroRight, rect.top + 44.0f * scale), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         }
 
         // Icon and temperature share one band and sit adjacent, so they read as
@@ -18738,10 +18881,8 @@ class Renderer {
         textBrush_->SetOpacity(0.98f);
         if (hugeTextFormat_) {
             hugeTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-            target_->DrawTextW(wTemp, static_cast<UINT32>(wcslen(wTemp)), hugeTextFormat_.Get(),
-                               D2D1::RectF(heroLeft + 52.0f * scale, readingCenterY - 32.0f * scale,
-                                           heroRight, readingCenterY + 32.0f * scale),
-                               textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(wTemp, static_cast<UINT32>(wcslen(wTemp)), hugeTextFormat_.Get(), D2D1::RectF(heroLeft + 52.0f * scale, readingCenterY - 32.0f * scale,
+                                           heroRight, readingCenterY + 32.0f * scale), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             hugeTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         }
 
@@ -18772,7 +18913,7 @@ class Renderer {
                 }
                 if (!created) {
                     HRESULT hr = dwriteFactory_->CreateTextFormat(
-                        L"Segoe UI Variable Display", nullptr,
+                        ResolveAppleFont(dwriteFactory_.Get()).display, nullptr,
                         DWRITE_FONT_WEIGHT_SEMI_BOLD,
                         DWRITE_FONT_STYLE_NORMAL,
                         DWRITE_FONT_STRETCH_NORMAL,
@@ -18798,10 +18939,7 @@ class Renderer {
         }
 
         textBrush_->SetOpacity(0.82f);
-        target_->DrawTextW(desc.c_str(), static_cast<UINT32>(desc.length()),
-                           weatherDescFormat_ ? weatherDescFormat_.Get() : textFormat_.Get(),
-                           D2D1::RectF(heroLeft, descTop, heroRight, descBottom),
-                           textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+        DrawTrackedText(desc.c_str(), static_cast<UINT32>(desc.length()), weatherDescFormat_ ? weatherDescFormat_.Get() : textFormat_.Get(), D2D1::RectF(heroLeft, descTop, heroRight, descBottom), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         textBrush_->SetOpacity(0.96f);
 
         // Hairline divider, inset from both ends so it reads as a separator
@@ -18853,10 +18991,8 @@ class Renderer {
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                 mutedBrush_->SetOpacity(0.62f);
-                target_->DrawTextW(m.label, static_cast<UINT32>(wcslen(m.label)), smallTextFormat_.Get(),
-                                   D2D1::RectF(textLeft, card.top + 4.0f * scale,
-                                               card.right - 8.0f * scale, card.top + 20.0f * scale),
-                                   mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(m.label, static_cast<UINT32>(wcslen(m.label)), smallTextFormat_.Get(), D2D1::RectF(textLeft, card.top + 4.0f * scale,
+                                               card.right - 8.0f * scale, card.top + 20.0f * scale), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             }
 
@@ -18864,10 +19000,8 @@ class Renderer {
                 textFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                 textFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                 textBrush_->SetOpacity(0.95f);
-                target_->DrawTextW(m.value.c_str(), static_cast<UINT32>(m.value.size()), textFormat_.Get(),
-                                   D2D1::RectF(textLeft, card.top + 19.0f * scale,
-                                               card.right - 8.0f * scale, card.bottom - 3.0f * scale),
-                                   textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(m.value.c_str(), static_cast<UINT32>(m.value.size()), textFormat_.Get(), D2D1::RectF(textLeft, card.top + 19.0f * scale,
+                                               card.right - 8.0f * scale, card.bottom - 3.0f * scale), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 textFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             }
 
@@ -19079,8 +19213,7 @@ class Renderer {
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             textBrush_->SetOpacity(0.90f);
-            target_->DrawTextW(label, static_cast<UINT32>(wcslen(label)), smallTextFormat_.Get(),
-                               labelRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(label, static_cast<UINT32>(wcslen(label)), smallTextFormat_.Get(), labelRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             textBrush_->SetOpacity(0.96f);
@@ -19101,8 +19234,7 @@ class Renderer {
         if (boldTextFormat_) {
             boldTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             const wchar_t* title = Loc(L"File Tray");
-            target_->DrawTextW(title, static_cast<UINT32>(wcslen(title)), boldTextFormat_.Get(),
-                               headerRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(title, static_cast<UINT32>(wcslen(title)), boldTextFormat_.Get(), headerRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             boldTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         }
 
@@ -19130,9 +19262,7 @@ class Renderer {
                                                       countRight, headerRect.bottom);
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
             mutedBrush_->SetOpacity(0.75f);
-            target_->DrawTextW(countBuf, static_cast<UINT32>(wcslen(countBuf)),
-                               smallTextFormat_.Get(), countRect, mutedBrush_.Get(),
-                               D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(countBuf, static_cast<UINT32>(wcslen(countBuf)), smallTextFormat_.Get(), countRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         }
 
@@ -19168,8 +19298,7 @@ class Renderer {
                 textFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
                 const wchar_t* hint = Loc(L"Drag files here");
                 mutedBrush_->SetOpacity(0.80f);
-                target_->DrawTextW(hint, static_cast<UINT32>(wcslen(hint)), textFormat_.Get(),
-                                   dropRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(hint, static_cast<UINT32>(wcslen(hint)), textFormat_.Get(), dropRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
                 textFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             }
             mutedBrush_->SetOpacity(0.75f);
@@ -19237,17 +19366,13 @@ class Renderer {
             if (smallTextFormat_) {
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                 textBrush_->SetOpacity(0.94f);
-                target_->DrawTextW(item.name.c_str(), static_cast<UINT32>(item.name.size()),
-                                   smallTextFormat_.Get(), nameRect, textBrush_.Get(),
-                                   D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(item.name.c_str(), static_cast<UINT32>(item.name.size()), smallTextFormat_.Get(), nameRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
                 const D2D1_RECT_F sizeRect = D2D1::RectF(row.right - removeSpace - sizeW, row.top,
                                                           row.right - removeSpace, row.bottom);
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
                 mutedBrush_->SetOpacity(0.70f);
-                target_->DrawTextW(sizeBuf, static_cast<UINT32>(wcslen(sizeBuf)),
-                                   smallTextFormat_.Get(), sizeRect, mutedBrush_.Get(),
-                                   D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(sizeBuf, static_cast<UINT32>(wcslen(sizeBuf)), smallTextFormat_.Get(), sizeRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             }
@@ -19313,10 +19438,8 @@ class Renderer {
         const wchar_t* hwTitle = Loc(L"Hardware Monitor");
         if (boldTextFormat_) {
             boldTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-            target_->DrawTextW(hwTitle, static_cast<UINT32>(wcslen(hwTitle)), boldTextFormat_.Get(),
-                               D2D1::RectF(rect.left + padX, rect.top + 16.0f * scale,
-                                           rect.right - padX, rect.top + 32.0f * scale),
-                               textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(hwTitle, static_cast<UINT32>(wcslen(hwTitle)), boldTextFormat_.Get(), D2D1::RectF(rect.left + padX, rect.top + 16.0f * scale,
+                                           rect.right - padX, rect.top + 32.0f * scale), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             boldTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         }
 
@@ -19396,10 +19519,8 @@ class Renderer {
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                 mutedBrush_->SetOpacity(0.60f);
-                target_->DrawTextW(m.label, static_cast<UINT32>(wcslen(m.label)), smallTextFormat_.Get(),
-                                   D2D1::RectF(textLeft, card.top + 2.0f * scale,
-                                               textRight, card.top + 15.0f * scale),
-                                   mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(m.label, static_cast<UINT32>(wcslen(m.label)), smallTextFormat_.Get(), D2D1::RectF(textLeft, card.top + 2.0f * scale,
+                                               textRight, card.top + 15.0f * scale), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             }
 
@@ -19410,9 +19531,7 @@ class Renderer {
                 // Without a bar the value takes the band the bar would have
                 // used, so the two card shapes stay optically balanced.
                 const float valueBottom = hasBar ? card.top + 30.0f * scale : card.bottom - 4.0f * scale;
-                target_->DrawTextW(m.value, static_cast<UINT32>(wcslen(m.value)), textFormat_.Get(),
-                                   D2D1::RectF(textLeft, card.top + 15.0f * scale, textRight, valueBottom),
-                                   textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(m.value, static_cast<UINT32>(wcslen(m.value)), textFormat_.Get(), D2D1::RectF(textLeft, card.top + 15.0f * scale, textRight, valueBottom), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 textFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             }
 
@@ -19469,7 +19588,7 @@ class Renderer {
             karaokeCache_.layoutWidth = layoutWidth;
             karaokeCache_.layoutHeight = layoutHeight;
 
-            dwriteFactory_->CreateTextLayout(text, textLength, format, layoutWidth, layoutHeight,
+            CreateTrackedLayout(text, textLength, format, layoutWidth, layoutHeight,
                                              &karaokeCache_.layout);
             if (karaokeCache_.layout) {
                 // Walk shaped glyph clusters (not raw UTF-16 units) so scripts like
@@ -19516,15 +19635,13 @@ class Renderer {
         if (!karaokeCache_.valid) {
             // Plain two-pass wipe if the layout could not be built.
             mutedBrush_->SetOpacity(baseOpacity * unsungOpacity);
-            target_->DrawTextW(text, textLength, format, lineRect, mutedBrush_.Get(),
-                               D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(text, textLength, format, lineRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             if (wipeX > lineRect.left) {
                 D2D1_RECT_F sungClip = D2D1::RectF(lineRect.left, lineRect.top,
                                                    std::min(wipeX, lineRect.right), lineRect.bottom);
                 target_->PushAxisAlignedClip(sungClip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
                 textBrush_->SetOpacity(baseOpacity);
-                target_->DrawTextW(text, textLength, format, lineRect, textBrush_.Get(),
-                                   D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(text, textLength, format, lineRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 target_->PopAxisAlignedClip();
             }
             return;
@@ -19572,8 +19689,7 @@ class Renderer {
                         D2D1_RECT_F stampRect = D2D1::RectF(
                             charRect.left + ox, charRect.top + oy,
                             charRect.right + ox, charRect.bottom + oy);
-                        target_->DrawTextW(clusterText, cluster.textLength, format, stampRect,
-                                           textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                        DrawTrackedText(clusterText, cluster.textLength, format, stampRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                     }
                     textBrush_->SetOpacity(baseOpacity);
                 }
@@ -19581,12 +19697,10 @@ class Renderer {
 
             if (sung) {
                 textBrush_->SetOpacity(baseOpacity);
-                target_->DrawTextW(clusterText, cluster.textLength, format, charRect, textBrush_.Get(),
-                                   D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(clusterText, cluster.textLength, format, charRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             } else {
                 mutedBrush_->SetOpacity(baseOpacity * unsungOpacity);
-                target_->DrawTextW(clusterText, cluster.textLength, format, charRect, mutedBrush_.Get(),
-                                   D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(clusterText, cluster.textLength, format, charRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             }
         }
     }
@@ -19631,10 +19745,8 @@ class Renderer {
         if (boldTextFormat_) {
             boldTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             const wchar_t* title = Loc(L"Lyrics");
-            target_->DrawTextW(title, static_cast<UINT32>(wcslen(title)), boldTextFormat_.Get(),
-                               D2D1::RectF(rect.left + 26.0f * scale, rect.top + 14.0f * scale,
-                                           rect.right - 96.0f * scale, rect.top + 36.0f * scale),
-                               textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(title, static_cast<UINT32>(wcslen(title)), boldTextFormat_.Get(), D2D1::RectF(rect.left + 26.0f * scale, rect.top + 14.0f * scale,
+                                           rect.right - 96.0f * scale, rect.top + 36.0f * scale), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             boldTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
         }
 
@@ -19678,8 +19790,7 @@ class Renderer {
             const float pulse = 0.55f + 0.25f * std::sin(static_cast<float>(now * 2.0 * 3.14159265 * 0.6));
             mutedBrush_->SetOpacity(pulse);
             const wchar_t* msg = Loc(L"Fetching lyrics...");
-            target_->DrawTextW(msg, static_cast<UINT32>(wcslen(msg)), textFormat_.Get(), bodyRect,
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(msg, static_cast<UINT32>(wcslen(msg)), textFormat_.Get(), bodyRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             mutedBrush_->SetOpacity(0.75f);
             return;
         }
@@ -19687,8 +19798,7 @@ class Renderer {
         if (!state.lyrics.hasData || state.lyrics.lines.empty()) {
             mutedBrush_->SetOpacity(0.55f);
             const wchar_t* msg = Loc(L"No lyrics found for this track.");
-            target_->DrawTextW(msg, static_cast<UINT32>(wcslen(msg)), textFormat_.Get(), bodyRect,
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(msg, static_cast<UINT32>(wcslen(msg)), textFormat_.Get(), bodyRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             mutedBrush_->SetOpacity(0.75f);
             return;
         }
@@ -19760,7 +19870,7 @@ class Renderer {
             constexpr float kLyricsActiveFontSize = 19.5f;
             const float activeFontSize = kLyricsActiveFontSize * scale * settings.textScale;
             const wchar_t* activeFamily =
-                settings.fontFamily.empty() ? L"Segoe UI Variable Display" : settings.fontFamily.c_str();
+                UiDisplayFamily(dwriteFactory_.Get(), settings.fontFamily);
 
             auto makeActiveFormat = [&](float size, ComPtr<IDWriteTextFormat>& out) {
                 out.Reset();
@@ -19876,7 +19986,7 @@ class Renderer {
                     IDWriteTextFormat* drawFormat = activeFormat;
 
                     ComPtr<IDWriteTextLayout> measureLayout;
-                    dwriteFactory_->CreateTextLayout(toDraw, toDrawLen, activeFormat,
+                    CreateTrackedLayout(toDraw, toDrawLen, activeFormat,
                                                      availableWidth, lineHeight, &measureLayout);
                     float textWidth = availableWidth;
                     if (measureLayout) {
@@ -19913,8 +20023,7 @@ class Renderer {
                                                  settings.karaokeLetterGlow, lyricsFxMix_);
                         } else {
                             mutedBrush_->SetOpacity(activeBlend * edgeFade * kKaraokeUnsungOpacity);
-                            target_->DrawTextW(toDraw, toDrawLen, drawFormat, activeLineRect,
-                                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                            DrawTrackedText(toDraw, toDrawLen, drawFormat, activeLineRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
                             if (wipeX > activeLineRect.left) {
                                 D2D1_RECT_F sungClip = D2D1::RectF(
@@ -19922,8 +20031,7 @@ class Renderer {
                                     std::min(wipeX, activeLineRect.right), activeLineRect.bottom);
                                 target_->PushAxisAlignedClip(sungClip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
                                 textBrush_->SetOpacity(activeBlend * edgeFade);
-                                target_->DrawTextW(toDraw, toDrawLen, drawFormat, activeLineRect,
-                                                   textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                                DrawTrackedText(toDraw, toDrawLen, drawFormat, activeLineRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                                 target_->PopAxisAlignedClip();
                             }
                         }
@@ -19950,8 +20058,7 @@ class Renderer {
                                         D2D1::Point2F(wipeX + leadWidth, y)),
                                     glowStopCollection.Get(), &glowBrush);
                                 if (glowBrush) {
-                                    target_->DrawTextW(toDraw, toDrawLen, drawFormat, activeLineRect,
-                                                       glowBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                                    DrawTrackedText(toDraw, toDrawLen, drawFormat, activeLineRect, glowBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                                 }
                             }
                         }
@@ -19984,15 +20091,13 @@ class Renderer {
                                     D2D1_RECT_F stampRect = D2D1::RectF(
                                         activeLineRect.left + ox, activeLineRect.top + oy,
                                         activeLineRect.right + ox, activeLineRect.bottom + oy);
-                                    target_->DrawTextW(toDraw, toDrawLen, drawFormat, stampRect,
-                                                       textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                                    DrawTrackedText(toDraw, toDrawLen, drawFormat, stampRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                                 }
                             }
                         }
 
                         textBrush_->SetOpacity(activeBlend * edgeFade);
-                        target_->DrawTextW(toDraw, toDrawLen, drawFormat, activeLineRect,
-                                           textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                        DrawTrackedText(toDraw, toDrawLen, drawFormat, activeLineRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                     }
                 }
 
@@ -20000,8 +20105,7 @@ class Renderer {
                 const float dimOpacity = kMaxNeighborOpacity * (1.0f - activeBlend) * edgeFade;
                 if (dimOpacity > 0.01f) {
                     mutedBrush_->SetOpacity(dimOpacity);
-                    target_->DrawTextW(toDraw, toDrawLen, textFormat_.Get(), lineRect,
-                                       mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                    DrawTrackedText(toDraw, toDrawLen, textFormat_.Get(), lineRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 }
             }
 
@@ -20020,8 +20124,7 @@ class Renderer {
                     bodyRect.left, bodyRect.top + i * lineHeight,
                     bodyRect.right, bodyRect.top + (i + 1) * lineHeight);
                 const std::wstring& line = state.lyrics.lines[i].text;
-                target_->DrawTextW(line.c_str(), static_cast<UINT32>(line.size()), textFormat_.Get(),
-                                   lineRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(line.c_str(), static_cast<UINT32>(line.size()), textFormat_.Get(), lineRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             }
             textBrush_->SetOpacity(0.96f);
         }
@@ -20074,23 +20177,19 @@ class Renderer {
             // Date on top reads as a label, so give the big clock the lower slot.
             const D2D1_RECT_F headRect = D2D1::RectF(rect.left, cy - 46.0f * scale, rect.right, cy - 22.0f * scale);
             textBrush_->SetOpacity(0.92f);
-            target_->DrawTextW(headline.c_str(), static_cast<UINT32>(headline.size()), headlineFmt,
-                               headRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(headline.c_str(), static_cast<UINT32>(headline.size()), headlineFmt, headRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
 
             const D2D1_RECT_F subRect = D2D1::RectF(rect.left, cy - 20.0f * scale, rect.right, cy + 44.0f * scale);
             textBrush_->SetOpacity(0.98f);
-            target_->DrawTextW(subline.c_str(), static_cast<UINT32>(subline.size()), sublineFmt,
-                               subRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(subline.c_str(), static_cast<UINT32>(subline.size()), sublineFmt, subRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         } else {
             const D2D1_RECT_F headRect = D2D1::RectF(rect.left, cy - 44.0f * scale, rect.right, cy + 20.0f * scale);
             textBrush_->SetOpacity(0.98f);
-            target_->DrawTextW(headline.c_str(), static_cast<UINT32>(headline.size()), headlineFmt,
-                               headRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(headline.c_str(), static_cast<UINT32>(headline.size()), headlineFmt, headRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
 
             const D2D1_RECT_F subRect = D2D1::RectF(rect.left, cy + 22.0f * scale, rect.right, cy + 46.0f * scale);
             mutedBrush_->SetOpacity(0.85f);
-            target_->DrawTextW(subline.c_str(), static_cast<UINT32>(subline.size()), sublineFmt,
-                               subRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(subline.c_str(), static_cast<UINT32>(subline.size()), sublineFmt, subRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
         }
         textBrush_->SetOpacity(0.98f);
 
@@ -20133,7 +20232,7 @@ class Renderer {
             IDWriteTextFormat* fmt = smallTextFormat_ ? smallTextFormat_.Get() : textFormat_.Get();
             if (fmt && dwriteFactory_) {
                 ComPtr<IDWriteTextLayout> textLayout;
-                HRESULT hr = dwriteFactory_->CreateTextLayout(
+                HRESULT hr = CreateTrackedLayout(
                     label.c_str(), static_cast<UINT32>(label.size()),
                     fmt, 500.0f, 30.0f, &textLayout);
 
@@ -20290,8 +20389,7 @@ class Renderer {
             textBrush_->SetOpacity(0.96f);
             const D2D1_RECT_F timeRect =
                 D2D1::RectF(slotX, rect.top, slotX + idleMetrics.clockWidth, rect.bottom);
-            target_->DrawTextW(timeBuf, static_cast<UINT32>(wcslen(timeBuf)), idleFmt,
-                               timeRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+            DrawTrackedText(timeBuf, static_cast<UINT32>(wcslen(timeBuf)), idleFmt, timeRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             slotX += idleMetrics.clockWidth;
 
             if (idleMetrics.hasHeadsUp || idleMetrics.hasWeather) {
@@ -20318,17 +20416,14 @@ class Renderer {
                     D2D1_COLOR_F headsUpColor = material_.accent;
                     headsUpColor.a = 0.95f * settingsOpacity_;
                     if (SUCCEEDED(target_->CreateSolidColorBrush(headsUpColor, &headsUpBrush)) && headsUpBrush) {
-                        target_->DrawTextW(idleMetrics.headsUpText.c_str(),
-                                           static_cast<UINT32>(idleMetrics.headsUpText.size()), idleFmt,
-                                           sideRect, headsUpBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                        DrawTrackedText(idleMetrics.headsUpText.c_str(), static_cast<UINT32>(idleMetrics.headsUpText.size()), idleFmt, sideRect, headsUpBrush.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                     }
                 } else {
                     wchar_t weatherLabel[32] = {};
                     if (hasWeather) swprintf_s(weatherLabel, L"%s %.0f\x00B0", wIcon.c_str(), state.weather.temperature);
                     else wcscpy_s(weatherLabel, ARRAYSIZE(weatherLabel), L"\U0001F321\uFE0F --\x00B0");
 
-                    target_->DrawTextW(weatherLabel, static_cast<UINT32>(wcslen(weatherLabel)), idleFmt,
-                                       sideRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+                    DrawTrackedText(weatherLabel, static_cast<UINT32>(wcslen(weatherLabel)), idleFmt, sideRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, DWRITE_MEASURING_MODE_NATURAL);
                 }
             }
             textBrush_->SetOpacity(1.0f);
@@ -20422,10 +20517,8 @@ class Renderer {
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                 mutedBrush_->SetOpacity(0.58f);
-                target_->DrawTextW(L"FPS", 3, smallTextFormat_.Get(),
-                                   D2D1::RectF(textLeft, fpsCard.top + 2.0f * scale,
-                                               textRight, fpsCard.top + 16.0f * scale),
-                                   mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(L"FPS", 3, smallTextFormat_.Get(), D2D1::RectF(textLeft, fpsCard.top + 2.0f * scale,
+                                               textRight, fpsCard.top + 16.0f * scale), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             }
 
@@ -20441,10 +20534,8 @@ class Renderer {
                 // column and the text column has one straight edge, rather than
                 // the value hanging out to the left of the label above it.
                 const float top = g_settings.showMetricText ? fpsCard.top + 16.0f * scale : cardTop;
-                target_->DrawTextW(fpsValue, static_cast<UINT32>(wcslen(fpsValue)), fpsFmt,
-                                   D2D1::RectF(textLeft, top,
-                                               textRight, cardBottom - 3.0f * scale),
-                                   textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(fpsValue, static_cast<UINT32>(wcslen(fpsValue)), fpsFmt, D2D1::RectF(textLeft, top,
+                                               textRight, cardBottom - 3.0f * scale), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 fpsFmt->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             }
 
@@ -20516,10 +20607,8 @@ class Renderer {
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             mutedBrush_->SetOpacity(0.58f);
-            target_->DrawTextW(label, static_cast<UINT32>(wcslen(label)), smallTextFormat_.Get(),
-                               D2D1::RectF(textLeft, rect.top + 2.0f * scale,
-                                           textRight, rect.top + 16.0f * scale),
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(label, static_cast<UINT32>(wcslen(label)), smallTextFormat_.Get(), D2D1::RectF(textLeft, rect.top + 2.0f * scale,
+                                           textRight, rect.top + 16.0f * scale), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
         }
 
@@ -20538,10 +20627,8 @@ class Renderer {
             // and label/value share one straight edge.
             const float valueTop = g_settings.showMetricText ? rect.top + 17.0f * scale
                                                              : rect.top + 4.0f * scale;
-            target_->DrawTextW(value, static_cast<UINT32>(wcslen(value)), textFormat_.Get(),
-                               D2D1::RectF(textLeft, valueTop,
-                                           textRight, rect.bottom - 8.0f * scale),
-                               textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(value, static_cast<UINT32>(wcslen(value)), textFormat_.Get(), D2D1::RectF(textLeft, valueTop,
+                                           textRight, rect.bottom - 8.0f * scale), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             textFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
         }
 
@@ -21088,10 +21175,10 @@ class Renderer {
                 if (smallTextFormat_) {
                     smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                     smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
-                    target_->DrawTextW(elapsedStr.c_str(), static_cast<UINT32>(elapsedStr.size()), smallTextFormat_.Get(), elRect, mutedBrush_.Get());
+                    DrawTrackedText(elapsedStr.c_str(), static_cast<UINT32>(elapsedStr.size()), smallTextFormat_.Get(), elRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
 
                     smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-                    target_->DrawTextW(remainStr.c_str(), static_cast<UINT32>(remainStr.size()), smallTextFormat_.Get(), remRect, mutedBrush_.Get());
+                    DrawTrackedText(remainStr.c_str(), static_cast<UINT32>(remainStr.size()), smallTextFormat_.Get(), remRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
 
                     smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                     smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
@@ -21265,10 +21352,7 @@ class Renderer {
                                                                 settings.showSeconds);
                 const float clockLeft = rect.left + MediaPillLayout::kClockPadLeft;
                 textBrush_->SetOpacity(0.96f);
-                target_->DrawTextW(clockText.c_str(), static_cast<UINT32>(clockText.size()),
-                                   idleTextFormat_.Get(),
-                                   D2D1::RectF(clockLeft, rect.top, clockLeft + pillMetrics.clockWidth, rect.bottom),
-                                   textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(clockText.c_str(), static_cast<UINT32>(clockText.size()), idleTextFormat_.Get(), D2D1::RectF(clockLeft, rect.top, clockLeft + pillMetrics.clockWidth, rect.bottom), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
                 textBrush_->SetOpacity(1.0f);
 
                 ComPtr<ID2D1SolidColorBrush> divider;
@@ -21470,14 +21554,14 @@ class Renderer {
         immFormat_.Reset();
         immCache_.clear();
         const wchar_t* family =
-            settings.fontFamily.empty() ? L"Segoe UI Variable Display" : settings.fontFamily.c_str();
+            UiDisplayFamily(dwriteFactory_.Get(), settings.fontFamily);
         HRESULT hr = dwriteFactory_->CreateTextFormat(
-            family, nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+            family, nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL, 15.0f * ts, L"", &immFormat_);
         if (FAILED(hr) || !immFormat_) {
             immFormat_.Reset();
             dwriteFactory_->CreateTextFormat(
-                L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL, 15.0f * ts, L"", &immFormat_);
         }
         if (immFormat_) {
@@ -21750,7 +21834,7 @@ class Renderer {
         }
 
         const wchar_t* family =
-            settings.fontFamily.empty() ? L"Segoe UI Variable Display" : settings.fontFamily.c_str();
+            UiDisplayFamily(dwriteFactory_.Get(), settings.fontFamily);
         const float ts = Clamp(settings.textScale, 0.7f, 1.6f);
         const float minSize = 10.0f * ts;
         float size = 16.0f * ts;
@@ -21758,12 +21842,12 @@ class Renderer {
         for (int attempt = 0; attempt < 8; ++attempt) {
             ComPtr<IDWriteTextFormat> fmt;
             HRESULT hr = dwriteFactory_->CreateTextFormat(
-                family, nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                family, nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL, size, L"", &fmt);
             if (FAILED(hr) || !fmt) {
                 fmt.Reset();
                 hr = dwriteFactory_->CreateTextFormat(
-                    L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STYLE_NORMAL,
+                    L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL, size, L"", &fmt);
                 if (FAILED(hr) || !fmt) {
                     return;
@@ -21774,7 +21858,7 @@ class Renderer {
             fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
 
             ComPtr<IDWriteTextLayout> layout;
-            if (FAILED(dwriteFactory_->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()),
+            if (FAILED(CreateTrackedLayout(text.c_str(), static_cast<UINT32>(text.size()),
                                                         fmt.Get(), width, 4096.0f, &layout)) ||
                 !layout) {
                 return;
@@ -21977,7 +22061,7 @@ class Renderer {
         out.layout.Reset();
         out.width = 0.0f;
         out.height = 0.0f;
-        if (SUCCEEDED(dwriteFactory_->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()),
+        if (SUCCEEDED(CreateTrackedLayout(text.c_str(), static_cast<UINT32>(text.size()),
                                                        fmt, 4096.0f, 40.0f, &out.layout)) &&
             out.layout) {
             // Other draw code flips the shared format's alignment temporarily;
@@ -22407,8 +22491,7 @@ class Renderer {
                 swprintf_s(more, L"+%d", slots.overflow);
                 if (boldTextFormat_) {
                     mutedBrush_->SetOpacity(0.55f + 0.45f * lit);
-                    target_->DrawTextW(more, static_cast<UINT32>(wcslen(more)), boldTextFormat_.Get(),
-                                       slotRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                    DrawTrackedText(more, static_cast<UINT32>(wcslen(more)), boldTextFormat_.Get(), slotRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                     mutedBrush_->SetOpacity(0.75f);
                 }
             } else {
@@ -22418,9 +22501,7 @@ class Renderer {
                                              dockIconBitmap_[i], dockIconGen_[i], opacity);
                 } else if (boldTextFormat_ && !src.badge.empty()) {
                     textBrush_->SetOpacity(opacity);
-                    target_->DrawTextW(src.badge.c_str(), static_cast<UINT32>(src.badge.size()),
-                                       boldTextFormat_.Get(), slotRect, textBrush_.Get(),
-                                       D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                    DrawTrackedText(src.badge.c_str(), static_cast<UINT32>(src.badge.size()), boldTextFormat_.Get(), slotRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                     textBrush_->SetOpacity(0.96f);
                 }
 
@@ -22748,10 +22829,10 @@ class Renderer {
                 target_->GetTransform(&oldTransform);
                 const float scaleFactor = 1.0f - 0.13f * press;
                 target_->SetTransform(D2D1::Matrix3x2F::Scale(scaleFactor, scaleFactor, center) * oldTransform);
-                target_->DrawTextW(glyph, 1, fmt, glyphRect, accentBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(glyph, 1, fmt, glyphRect, accentBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
                 target_->SetTransform(oldTransform);
             } else {
-                target_->DrawTextW(glyph, 1, fmt, glyphRect, accentBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(glyph, 1, fmt, glyphRect, accentBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             }
         }
 
@@ -22896,7 +22977,7 @@ class Renderer {
         if (!dwriteFactory_ || !textFormat_ || text.empty() || text.size() > 120) return false;
 
         ComPtr<IDWriteTextLayout> full;
-        if (FAILED(dwriteFactory_->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()),
+        if (FAILED(CreateTrackedLayout(text.c_str(), static_cast<UINT32>(text.size()),
                                                     textFormat_.Get(), 2000.0f, wrapHeight, &full)) || !full) {
             return false;
         }
@@ -22922,7 +23003,7 @@ class Renderer {
                 g.sx = px - scroll.offset0;
                 g.eligible = (g.sx + htm.width > 0.0f) && (g.sx < available);
                 if (allLayouts || g.eligible) {
-                    if (FAILED(dwriteFactory_->CreateTextLayout(text.c_str() + i, len, textFormat_.Get(),
+                    if (FAILED(CreateTrackedLayout(text.c_str() + i, len, textFormat_.Get(),
                                                                 2000.0f, wrapHeight, &g.layout)) || !g.layout) {
                         return false;
                     }
@@ -23981,13 +24062,10 @@ class Renderer {
         const float tx = badge.right + 14;
         D2D1_RECT_F labelRect = D2D1::RectF(tx, cy - 13.0f, rect.right - 58, cy + 3.0f);
         mutedBrush_->SetOpacity(0.50f);
-        target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
-                           smallTextFormat_.Get(), labelRect, mutedBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(label.c_str(), static_cast<UINT32>(label.size()), smallTextFormat_.Get(), labelRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         D2D1_RECT_F valueRect = D2D1::RectF(rect.right - 58, cy - 13.0f, rect.right - 14, cy + 3.0f);
-        target_->DrawTextW(value, static_cast<UINT32>(wcslen(value)), smallTextFormat_.Get(),
-                           valueRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(value, static_cast<UINT32>(wcslen(value)), smallTextFormat_.Get(), valueRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         textBrush_->SetOpacity(0.90f);
 
         D2D1_RECT_F track = D2D1::RectF(tx, cy + 7.0f, rect.right - 14, cy + 12.0f);
@@ -24044,9 +24122,7 @@ class Renderer {
                 DrawBitmapPixels(*media.sourceIcon, iconRect, mediaSourceIconBitmap_,
                                  mediaSourceIconGeneration_, 0.95f);
             } else {
-                target_->DrawTextW(media.sourceBadge.empty() ? L"\u25b6" : media.sourceBadge.c_str(),
-                                   static_cast<UINT32>(media.sourceBadge.empty() ? 1 : media.sourceBadge.size()),
-                                   textFormat_.Get(), rect, textBrush_.Get());
+                DrawTrackedText(media.sourceBadge.empty() ? L"\u25b6" : media.sourceBadge.c_str(), static_cast<UINT32>(media.sourceBadge.empty() ? 1 : media.sourceBadge.size()), textFormat_.Get(), rect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             }
         }
 
@@ -24213,7 +24289,7 @@ class Renderer {
         if (cache.text != text || cache.format != format ||
             std::fabs(cache.wrapWidth - wrapHeight) > 0.01f || !cache.layout) {
             cache.layout.Reset();
-            dwriteFactory_->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()),
+            CreateTrackedLayout(text.c_str(), static_cast<UINT32>(text.size()),
                                              format, 2000.0f, wrapHeight, &cache.layout);
             cache.text = text;
             cache.format = format;
@@ -24371,9 +24447,7 @@ class Renderer {
             state.clipboard.appName.empty()
                 ? (state.clipboard.image ? std::wstring(L"Image copied") : std::wstring(L"Clipboard"))
                 : state.clipboard.appName + L"  \u00b7  Clipboard";
-        target_->DrawTextW(clipTitle.c_str(), static_cast<UINT32>(clipTitle.size()),
-                           smallTextFormat_.Get(), titleRect, mutedBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(clipTitle.c_str(), static_cast<UINT32>(clipTitle.size()), smallTextFormat_.Get(), titleRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         D2D1_RECT_F textRect = showBar
             ? D2D1::RectF(tx, cy - 2.0f, rect.right - 14.0f, cy + 15.0f)
@@ -24442,10 +24516,7 @@ class Renderer {
             ? D2D1::RectF(tx, cy - 18.0f, rect.right - 14.0f, cy - 2.0f)
             : D2D1::RectF(tx, cy - 16.0f, rect.right - 14.0f, cy - 1.0f);
         mutedBrush_->SetOpacity(0.75f);
-        target_->DrawTextW(state.notification.app.c_str(),
-                           static_cast<UINT32>(state.notification.app.size()),
-                           smallTextFormat_.Get(), appRect, mutedBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(state.notification.app.c_str(), static_cast<UINT32>(state.notification.app.size()), smallTextFormat_.Get(), appRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         D2D1_RECT_F titleRect = showBar
             ? D2D1::RectF(tx, cy - 2.0f, rect.right - 14.0f, cy + 15.0f)
@@ -24491,9 +24562,7 @@ class Renderer {
         mutedBrush_->SetOpacity(0.50f);
         const std::wstring deviceLabel =
             state.volume.deviceName.empty() ? std::wstring(Loc(L"Volume")) : state.volume.deviceName;
-        target_->DrawTextW(deviceLabel.c_str(), static_cast<UINT32>(deviceLabel.size()),
-                           smallTextFormat_.Get(), labelRect, mutedBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(deviceLabel.c_str(), static_cast<UINT32>(deviceLabel.size()), smallTextFormat_.Get(), labelRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         wchar_t value[32] = {};
         if (muted) {
@@ -24502,8 +24571,7 @@ class Renderer {
             swprintf_s(value, L"%d%%", state.volume.percent);
         }
         D2D1_RECT_F valueRect = D2D1::RectF(rect.right - 58, cy - 13.0f, rect.right - 14, cy + 3.0f);
-        target_->DrawTextW(value, static_cast<UINT32>(wcslen(value)), smallTextFormat_.Get(),
-                           valueRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(value, static_cast<UINT32>(wcslen(value)), smallTextFormat_.Get(), valueRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         textBrush_->SetOpacity(0.90f);
 
         D2D1_RECT_F track = D2D1::RectF(tx, cy + 7.0f, rect.right - 14, cy + 12.0f);
@@ -24605,17 +24673,14 @@ class Renderer {
             ? (state.timer.isBreak ? L"Break Complete" : L"Focus Complete")
             : (state.timer.isBreak ? L"Break Timer" : L"Focus Timer");
         D2D1_RECT_F labelRect = D2D1::RectF(tx, cy - 16.0f, rect.right - 14.0f, cy - 1.0f);
-        target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
-                           smallTextFormat_.Get(), labelRect, mutedBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(label.c_str(), static_cast<UINT32>(label.size()), smallTextFormat_.Get(), labelRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         wchar_t value[32] = {};
         int rem = static_cast<int>(std::ceil(remaining));
         swprintf_s(value, L"%d:%02d", rem / 60, rem % 60);
         D2D1_RECT_F valueRect = D2D1::RectF(tx, cy - 1.0f, rect.right - 14.0f, cy + 16.0f);
         textBrush_->SetOpacity(0.95f);
-        target_->DrawTextW(value, static_cast<UINT32>(wcslen(value)), textFormat_.Get(),
-                           valueRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(value, static_cast<UINT32>(wcslen(value)), textFormat_.Get(), valueRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         textBrush_->SetOpacity(0.90f);
         mutedBrush_->SetOpacity(0.58f);
     }
@@ -24648,8 +24713,7 @@ class Renderer {
 
         // Draw central bold keycap glyph, vertically and horizontally centered
         textBrush_->SetOpacity(0.95f);
-        target_->DrawTextW(glyph, static_cast<UINT32>(wcslen(glyph)), clockFormat_.Get(), badge,
-                           textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(glyph, static_cast<UINT32>(wcslen(glyph)), clockFormat_.Get(), badge, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         // Draw physical glowing status LED inside the keycap at top-right with padding
         ComPtr<ID2D1SolidColorBrush> ledBrush;
@@ -24666,21 +24730,17 @@ class Renderer {
         const float tx = badge.right + 14.0f;
         D2D1_RECT_F labelRect = D2D1::RectF(tx, cy - 9.0f, rect.right - 46.0f, cy + 11.0f);
         textBrush_->SetOpacity(0.95f);
-        target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
-                           textFormat_.Get(), labelRect, textBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(label.c_str(), static_cast<UINT32>(label.size()), textFormat_.Get(), labelRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         // Draw status string (ON/OFF) - increased font size and vertically centered
         std::wstring status = isOn ? Loc(L"On") : Loc(L"Off");
         D2D1_RECT_F statusRect = D2D1::RectF(rect.right - 44.0f, cy - 9.0f, rect.right - 14.0f, cy + 11.0f);
         if (isOn) {
             textBrush_->SetOpacity(0.95f);
-            target_->DrawTextW(status.c_str(), static_cast<UINT32>(status.size()), textFormat_.Get(),
-                               statusRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(status.c_str(), static_cast<UINT32>(status.size()), textFormat_.Get(), statusRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         } else {
             mutedBrush_->SetOpacity(0.75f);
-            target_->DrawTextW(status.c_str(), static_cast<UINT32>(status.size()), textFormat_.Get(),
-                               statusRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(status.c_str(), static_cast<UINT32>(status.size()), textFormat_.Get(), statusRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         }
     }
 
@@ -24732,9 +24792,7 @@ class Renderer {
         D2D1_RECT_F labelRect = showBar
             ? D2D1::RectF(tx, cy - 18.0f, rect.right - 14.0f, cy - 2.0f)
             : D2D1::RectF(tx, cy - 16.0f, rect.right - 14.0f, cy - 1.0f);
-        target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
-                           smallTextFormat_.Get(), labelRect, mutedBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(label.c_str(), static_cast<UINT32>(label.size()), smallTextFormat_.Get(), labelRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         textBrush_->SetOpacity(0.95f);
         const std::wstring& name = state.device.deviceName.empty()
@@ -24743,9 +24801,7 @@ class Renderer {
         D2D1_RECT_F nameRect = showBar
             ? D2D1::RectF(tx, cy - 2.0f, rect.right - 14.0f, cy + 15.0f)
             : D2D1::RectF(tx, cy - 1.0f, rect.right - 14.0f, cy + 16.0f);
-        target_->DrawTextW(name.c_str(), static_cast<UINT32>(name.size()),
-                           textFormat_.Get(), nameRect, textBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(name.c_str(), static_cast<UINT32>(name.size()), textFormat_.Get(), nameRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         textBrush_->SetOpacity(0.90f);
 
         DrawCountdownProgress(tx, rect.right - 14.0f, rect.bottom - 6.0f, progress);
@@ -24790,20 +24846,16 @@ class Renderer {
         D2D1_RECT_F labelRect = D2D1::RectF(tx, cy - 9.0f, rect.right - 46.0f, cy + 11.0f);
         textBrush_->SetOpacity(0.95f);
         std::wstring label = Loc(L"Do Not Disturb");
-        target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
-                           textFormat_.Get(), labelRect, textBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(label.c_str(), static_cast<UINT32>(label.size()), textFormat_.Get(), labelRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         std::wstring status = isOn ? Loc(L"On") : Loc(L"Off");
         D2D1_RECT_F statusRect = D2D1::RectF(rect.right - 44.0f, cy - 9.0f, rect.right - 14.0f, cy + 11.0f);
         if (isOn) {
             textBrush_->SetOpacity(0.95f);
-            target_->DrawTextW(status.c_str(), static_cast<UINT32>(status.size()), textFormat_.Get(),
-                               statusRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(status.c_str(), static_cast<UINT32>(status.size()), textFormat_.Get(), statusRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         } else {
             mutedBrush_->SetOpacity(0.75f);
-            target_->DrawTextW(status.c_str(), static_cast<UINT32>(status.size()), textFormat_.Get(),
-                               statusRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(status.c_str(), static_cast<UINT32>(status.size()), textFormat_.Get(), statusRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         }
 
         const double now = NowSeconds();
@@ -24891,9 +24943,7 @@ class Renderer {
         D2D1_RECT_F labelRect = showBar
             ? D2D1::RectF(tx, cy - 18.0f, rightEdge, cy - 2.0f)
             : D2D1::RectF(tx, cy - 16.0f, rightEdge, cy - 1.0f);
-        target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
-                           smallTextFormat_.Get(), labelRect, mutedBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(label.c_str(), static_cast<UINT32>(label.size()), smallTextFormat_.Get(), labelRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         textBrush_->SetOpacity(0.95f);
         const std::wstring& name = state.bluetoothDevice.deviceName.empty()
@@ -24902,9 +24952,7 @@ class Renderer {
         D2D1_RECT_F nameRect = showBar
             ? D2D1::RectF(tx, cy - 2.0f, rightEdge, cy + 15.0f)
             : D2D1::RectF(tx, cy - 1.0f, rightEdge, cy + 16.0f);
-        target_->DrawTextW(name.c_str(), static_cast<UINT32>(name.size()),
-                           textFormat_.Get(), nameRect, textBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(name.c_str(), static_cast<UINT32>(name.size()), textFormat_.Get(), nameRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         if (hasBattery) {
             const float colCenter = rect.right - 31.0f;
@@ -24940,8 +24988,7 @@ class Renderer {
             textBrush_->SetOpacity(0.85f);
             if (smallTextFormat_) {
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-                target_->DrawTextW(pctBuf, static_cast<UINT32>(wcslen(pctBuf)), smallTextFormat_.Get(),
-                                   pctRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE);
+                DrawTrackedText(pctBuf, static_cast<UINT32>(wcslen(pctBuf)), smallTextFormat_.Get(), pctRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             }
         }
@@ -25010,7 +25057,7 @@ class Renderer {
         lookupFit_.valid = false;
 
         const wchar_t* family =
-            settings.fontFamily.empty() ? L"Segoe UI Variable Small" : settings.fontFamily.c_str();
+            UiSmallFamily(dwriteFactory_.Get(), settings.fontFamily);
         auto make = [&](DWRITE_FONT_STYLE style, float size, ComPtr<IDWriteTextFormat>& out) {
             HRESULT hr = dwriteFactory_->CreateTextFormat(
                 family, nullptr, DWRITE_FONT_WEIGHT_NORMAL, style, DWRITE_FONT_STRETCH_NORMAL,
@@ -25043,7 +25090,7 @@ class Renderer {
 
         auto measure = [&](const std::wstring& s, UINT32* lines, float* height) -> bool {
             ComPtr<IDWriteTextLayout> layout;
-            if (FAILED(dwriteFactory_->CreateTextLayout(s.c_str(), static_cast<UINT32>(s.size()),
+            if (FAILED(CreateTrackedLayout(s.c_str(), static_cast<UINT32>(s.size()),
                                                         fmt, width, 4096.0f, &layout)) || !layout) {
                 return false;
             }
@@ -25071,7 +25118,7 @@ class Renderer {
         size_t keep = text.size();
         {
             ComPtr<IDWriteTextLayout> layout;
-            if (SUCCEEDED(dwriteFactory_->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()),
+            if (SUCCEEDED(CreateTrackedLayout(text.c_str(), static_cast<UINT32>(text.size()),
                                                            fmt, width, 4096.0f, &layout)) && layout) {
                 UINT32 n = 0;
                 layout->GetLineMetrics(nullptr, 0, &n);
@@ -25137,7 +25184,7 @@ class Renderer {
                                              bool ellipsis = false) {
         ComPtr<IDWriteTextLayout> layout;
         if (!fmt || !dwriteFactory_) return layout;
-        if (FAILED(dwriteFactory_->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()),
+        if (FAILED(CreateTrackedLayout(text.c_str(), static_cast<UINT32>(text.size()),
                                                     fmt, std::max(1.0f, maxWidth), 200.0f,
                                                     &layout)) || !layout) {
             layout.Reset();
@@ -25241,8 +25288,7 @@ class Renderer {
             if (smallTextFormat_) {
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-                target_->DrawTextW(L"Esc", 3, smallTextFormat_.Get(), chip, mutedBrush_.Get(),
-                                   D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(L"Esc", 3, smallTextFormat_.Get(), chip, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
                 smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             }
@@ -25326,13 +25372,11 @@ class Renderer {
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
             mutedBrush_->SetOpacity(0.55f);
             const wchar_t* title = Loc(L"Recent");
-            target_->DrawTextW(title, static_cast<UINT32>(wcslen(title)), smallTextFormat_.Get(), band,
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(title, static_cast<UINT32>(wcslen(title)), smallTextFormat_.Get(), band, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             if (LookupHasRecentRows(rows)) {
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
                 const wchar_t* clear = Loc(L"Clear");
-                target_->DrawTextW(clear, static_cast<UINT32>(wcslen(clear)), smallTextFormat_.Get(), band,
-                                   mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+                DrawTrackedText(clear, static_cast<UINT32>(wcslen(clear)), smallTextFormat_.Get(), band, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
                 smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             }
             smallTextFormat_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
@@ -25427,16 +25471,11 @@ class Renderer {
 
         constexpr float kTagW = 74.0f;
         textBrush_->SetOpacity(0.97f);
-        target_->DrawTextW(lk.title.c_str(), static_cast<UINT32>(lk.title.size()),
-                           textFormat_.Get(), D2D1::RectF(left, y, right - kTagW - 6.0f, y + titleH),
-                           textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(lk.title.c_str(), static_cast<UINT32>(lk.title.size()), textFormat_.Get(), D2D1::RectF(left, y, right - kTagW - 6.0f, y + titleH), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         if (!lk.source.empty() && smallTextFormat_) {
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
             accentBrush_->SetOpacity(0.90f);
-            target_->DrawTextW(lk.source.c_str(), static_cast<UINT32>(lk.source.size()),
-                               smallTextFormat_.Get(),
-                               D2D1::RectF(right - kTagW, y + 3.0f, right, y + titleH),
-                               accentBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(lk.source.c_str(), static_cast<UINT32>(lk.source.size()), smallTextFormat_.Get(), D2D1::RectF(right - kTagW, y + 3.0f, right, y + titleH), accentBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             accentBrush_->SetOpacity(1.0f);
             smallTextFormat_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         }
@@ -25445,9 +25484,7 @@ class Renderer {
         if (!lk.subtitle.empty()) {
             const float subH = LookupLayout::kSubtitleH * grow;
             mutedBrush_->SetOpacity(0.78f);
-            target_->DrawTextW(lk.subtitle.c_str(), static_cast<UINT32>(lk.subtitle.size()),
-                               smallTextFormat_.Get(), D2D1::RectF(left, y - 2.0f, right, y + subH - 2.0f),
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(lk.subtitle.c_str(), static_cast<UINT32>(lk.subtitle.size()), smallTextFormat_.Get(), D2D1::RectF(left, y - 2.0f, right, y + subH - 2.0f), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             y += subH;
         } else {
             y += 2.0f;
@@ -25464,19 +25501,13 @@ class Renderer {
 
         float ty = card.top + pad;
         textBrush_->SetOpacity(0.92f);
-        target_->DrawTextW(fit.body.c_str(), static_cast<UINT32>(fit.body.size()),
-                           lookupBodyFormat_.Get(),
-                           D2D1::RectF(card.left + pad, ty, card.right - pad, ty + fit.bodyH + 2.0f),
-                           textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(fit.body.c_str(), static_cast<UINT32>(fit.body.size()), lookupBodyFormat_.Get(), D2D1::RectF(card.left + pad, ty, card.right - pad, ty + fit.bodyH + 2.0f), textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         ty += fit.bodyH;
 
         if (!fit.example.empty()) {
             ty += LookupLayout::kExampleGap;
             mutedBrush_->SetOpacity(0.70f);
-            target_->DrawTextW(fit.example.c_str(), static_cast<UINT32>(fit.example.size()),
-                               lookupExampleFormat_.Get(),
-                               D2D1::RectF(card.left + pad, ty, card.right - pad, ty + fit.exampleH + 2.0f),
-                               mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(fit.example.c_str(), static_cast<UINT32>(fit.example.size()), lookupExampleFormat_.Get(), D2D1::RectF(card.left + pad, ty, card.right - pad, ty + fit.exampleH + 2.0f), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         }
     }
 
@@ -25587,9 +25618,7 @@ class Renderer {
         if (found) {
             const wchar_t* hint = sid.url.empty() ? L"Shazam" : L"Shazam  \u00b7  Tap to open";
             mutedBrush_->SetOpacity(0.50f);
-            target_->DrawTextW(hint, static_cast<UINT32>(wcslen(hint)), smallTextFormat_.Get(),
-                               D2D1::RectF(tx, cy - 27.0f, tr, cy - 12.0f), mutedBrush_.Get(),
-                               D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(hint, static_cast<UINT32>(wcslen(hint)), smallTextFormat_.Get(), D2D1::RectF(tx, cy - 27.0f, tr, cy - 12.0f), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             textBrush_->SetOpacity(0.96f);
             DrawMarqueeText(sid.title, D2D1::RectF(tx, cy - 12.0f, tr, cy + 6.0f), textFormat_.Get(),
                             textBrush_.Get(), now, 34.0f, marqueeSongTitleCache_);
@@ -25615,9 +25644,7 @@ class Renderer {
             }
 
             mutedBrush_->SetOpacity(0.50f);
-            target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()), smallTextFormat_.Get(),
-                               D2D1::RectF(tx, cy - 18.0f, tr, cy - 4.0f), mutedBrush_.Get(),
-                               D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            DrawTrackedText(label.c_str(), static_cast<UINT32>(label.size()), smallTextFormat_.Get(), D2D1::RectF(tx, cy - 18.0f, tr, cy - 4.0f), mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
             textBrush_->SetOpacity(0.95f);
             DrawMarqueeText(text, D2D1::RectF(tx, cy - 4.0f, tr, cy + 12.0f), textFormat_.Get(),
                             textBrush_.Get(), now, 34.0f, marqueeSongTitleCache_);
@@ -25700,9 +25727,7 @@ class Renderer {
         D2D1_RECT_F labelRect = D2D1::RectF(tx, cy - 16.0f, rect.right - 14.0f, cy - 1.0f);
         mutedBrush_->SetOpacity(0.50f);
         std::wstring label = state.battery.charging ? L"Power Connected" : L"Battery Alert";
-        target_->DrawTextW(label.c_str(), static_cast<UINT32>(label.size()),
-                           smallTextFormat_.Get(), labelRect, mutedBrush_.Get(),
-                           D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(label.c_str(), static_cast<UINT32>(label.size()), smallTextFormat_.Get(), labelRect, mutedBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
 
         wchar_t value[128] = {};
         if (state.battery.secondsRemaining != BATTERY_LIFE_UNKNOWN && !state.battery.charging) {
@@ -25715,8 +25740,7 @@ class Renderer {
 
         D2D1_RECT_F valueRect = D2D1::RectF(tx, cy - 1.0f, rect.right - 14.0f, cy + 16.0f);
         textBrush_->SetOpacity(0.95f);
-        target_->DrawTextW(value, static_cast<UINT32>(wcslen(value)), textFormat_.Get(),
-                           valueRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(value, static_cast<UINT32>(wcslen(value)), textFormat_.Get(), valueRect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         textBrush_->SetOpacity(0.90f);
     }
 
@@ -25724,9 +25748,7 @@ class Renderer {
         wchar_t buffer[64] = {};
         swprintf_s(buffer, L"Progress %d%%", state.progress.percent);
         IDWriteTextFormat* fmt = idleTextFormat_ ? idleTextFormat_.Get() : textFormat_.Get();
-        target_->DrawTextW(buffer, static_cast<UINT32>(wcslen(buffer)), fmt,
-                           rect,
-                           textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawTrackedText(buffer, static_cast<UINT32>(wcslen(buffer)), fmt, rect, textBrush_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
     }
 
     void DrawProgressRing(D2D1_RECT_F rect, int percent) {
@@ -28384,7 +28406,7 @@ DWORD WINAPI RenderThreadProc(void*) {
             DispatchMessageW(&message);
         }
 
-        BindVolumeEndpoint();
+        RequestVolumeBind();
 
         bool justUnhidden = false;
 
@@ -29370,6 +29392,18 @@ DWORD WINAPI RenderThreadProc(void*) {
     // Balances whichever state the loop exited in; a no-op if already released.
     setHighResTimer(false);
 
+    if (g_volumeBindThread) {
+        // The stop event is already signalled by StopThreads before the render
+        // thread exits; wake the worker too in case it is idle.
+        if (g_volumeBindEvent) SetEvent(g_volumeBindEvent);
+        WaitForSingleObject(g_volumeBindThread, 15000);
+        CloseHandle(g_volumeBindThread);
+        g_volumeBindThread = nullptr;
+    }
+    if (g_volumeBindEvent) {
+        CloseHandle(g_volumeBindEvent);
+        g_volumeBindEvent = nullptr;
+    }
     UnbindVolumeEndpoint();
     DwmBackdrop::DestroyAll();
     renderer.Shutdown();
@@ -29402,6 +29436,10 @@ bool StartThreads() {
 
     g_mediaThread = CreateThread(nullptr, 0, MediaThreadProc, nullptr, 0, nullptr);
     g_audioThread = CreateThread(nullptr, 0, AudioThreadProc, nullptr, 0, nullptr);
+    g_volumeBindEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (g_volumeBindEvent) {
+        g_volumeBindThread = CreateThread(nullptr, 0, VolumeBindThreadProc, nullptr, 0, nullptr);
+    }
     g_weatherThread = CreateThread(nullptr, 0, WeatherThreadProc, nullptr, 0, nullptr);
     g_gcalWakeEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (g_gcalWakeEvent) {
